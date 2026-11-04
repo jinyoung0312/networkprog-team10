@@ -57,3 +57,9 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 - 담당: `server` = 윤진영(백엔드), `client` = 채민우(프론트엔드), `common` = 공동. 다른 사람 담당 패키지를 수정해야 하면 수정 전에 사용자에게 먼저 확인한다.
 - `common`(프로토콜)을 변경하면 커밋 메시지에 그 사실을 적는다.
 - Swing 화면 갱신은 EDT에서 한다(`SwingUtilities.invokeLater`). 네트워크 수신은 별도 스레드에서 처리한다.
+
+## 참고 문서
+
+- 계획·설계 문서는 `docs/` 폴더에 모아 둔다. 기능을 구현하거나 설계를 바꾸기 전에 `docs/`에서 관련 문서를 먼저 확인한다.
+- 계획이 바뀌면 관련 문서도 함께 수정한다.
+- 현재 문서: `docs/proposal.md` (기능 우선순위, 메시지 목록, 주차별 일정)
