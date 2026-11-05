@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 네트워크프로그래밍 10조의 **2인 협동 서바이벌 게임 "커비 서바이벌"**. 순수 Java(JDK 21) 프로젝트이며, 빌드 도구(Maven/Gradle) 없이 Eclipse 프로젝트 설정(`.project`, `.classpath`)으로 관리된다. 외부 라이브러리 의존성은 없다.
 
-현재 진행 상황: `GameServer`에 접속 받기, 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`), 정원 초과 접속 거절(`JOIN_FAIL|FULL`)까지 구현되어 있다. `common.Protocol`에는 거절에 필요한 상수만 있다. 메시지 종류별 처리, 게임 루프, 클라이언트는 아직 비어 있다. 진행 상황이 바뀌면 이 문단을 고친다.
+현재 진행 상황: `GameServer`에 접속 받기, 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`), 정원 초과 접속 거절(`JOIN_FAIL|FULL`)까지 구현되어 있다. `common.Protocol`에는 10주차에 필요한 상수(포트, 틱, 구분 문자, `JOIN`·`JOIN_OK`·`JOIN_FAIL`·`QUIT`·`START`·`INPUT`·`STATE`, STATE의 `T`·`P` 항목 값)만 있다. `UserService`에 메시지 종류별 분기(`JOIN`, `INPUT`, `QUIT`)와 `setPlayerId`/`getPlayerId`가 있다. `startGame()`이 `START`를 보내고 게임 루프(`GameLoop`, `Player`)를 시작하며, 게임 루프는 약 30회/초로 `INPUT` 방향대로 위치를 계산해 `STATE`(`T`, `P` 항목만)를 보낸다. `LobbyManager`가 아직 없어 `lobby.onJoin`/`onLeave` 호출은 주석으로 막아 두었다. 몬스터·무기·경험치, `LobbyManager`, 클라이언트는 아직 비어 있다. 진행 상황이 바뀌면 이 문단을 고친다.
 
 ## 빌드 및 실행
 
@@ -98,7 +98,7 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 - TCP 소켓. 메시지 하나는 한 줄 텍스트(줄바꿈으로 구분)이며 형식은 `종류|데이터`.
 - 수신 측은 `readLine()` 후 `split("\\|", 2)`로 종류와 데이터를 나눈다. 데이터 안에서는 레코드를 `;`, 필드를 `,`로 구분한다.
 - 메시지 종류 문자열은 `common.Protocol`의 상수만 사용한다(문자열 직접 입력 금지).
-- 포트는 `30000`. 지금은 `GameServer.PORT`에 있고, 클라이언트도 같은 값을 써야 하므로 `common.Protocol.PORT`로 옮긴다.
+- 포트는 `30000`이며 `common.Protocol.PORT`에 있다. 서버와 클라이언트 모두 이 값을 쓴다.
 - 메시지 목록, 형식, 전송 시점, 수신 후 처리는 `docs/protocol.md`를 따른다.
 
 ## 작업 규칙

@@ -17,11 +17,12 @@ import common.Protocol;
 
 public class GameServer {
 
-	private static final int PORT = 30000; // 서버 포트번호
 	private static final int MAX_USER = 2; // 2인 협동 게임이므로 최대 접속자 수는 2명
 
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
+	// private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우). TODO: LobbyManager가 올라오면 주석 해제
+	private volatile GameLoop game = null; // 진행 중인 게임 (게임 중이 아니면 null)
 
 	public static void main(String[] args) {
 		GameServer server = new GameServer();
@@ -31,12 +32,12 @@ public class GameServer {
 	// 서버소켓을 만들고 클라이언트 접속을 계속 받는다
 	public void start() {
 		try {
-			listener = new ServerSocket(PORT); // 서버 소켓 생성
+			listener = new ServerSocket(Protocol.PORT); // 서버 소켓 생성
 		} catch (IOException e) {
 			System.out.println("서버 시작 실패: " + e.getMessage());
 			return;
 		}
-		System.out.println("Game Server Running.. (port " + PORT + ")");
+		System.out.println("Game Server Running.. (port " + Protocol.PORT + ")");
 
 		while (true) {
 			try {
@@ -82,7 +83,33 @@ public class GameServer {
 		}).start();
 	}
 
-	// 접속한 모든 플레이어에게 메시지 전송 (나중에 게임 루프의 STATE 전송 등에서 사용)
+	// 게임 시작. LobbyManager가 두 명 모두 준비됐을 때 부른다 (10주차 임시: 두 명 모두 JOIN했을 때)
+	// 참가한(ID가 있는) 플레이어로 게임 루프를 만들고, START를 보낸 뒤 루프를 시작한다
+	public synchronized void startGame() {
+		if (game != null && game.isRunning()) {
+			System.out.println("이미 게임 중이라 startGame 무시");
+			return;
+		}
+		UserService[] users = UserVec.toArray(new UserService[0]);
+		int count = 0;
+		int[] ids = new int[users.length];
+		for (UserService u : users) {
+			if (u.getPlayerId() > 0) { // JOIN_OK 전인 연결은 빼고
+				ids[count++] = u.getPlayerId();
+			}
+		}
+		if (count == 0) {
+			System.out.println("참가한 플레이어가 없어 startGame 무시");
+			return;
+		}
+		game = new GameLoop(this, java.util.Arrays.copyOf(ids, count));
+		// START|맵너비,맵높이,제한시간
+		WriteAll(Protocol.START + Protocol.SEP_TYPE + GameLoop.MAP_W + Protocol.SEP_VALUE + GameLoop.MAP_H
+				+ Protocol.SEP_VALUE + GameLoop.TIME_LIMIT_SEC);
+		game.start();
+	}
+
+	// 접속한 모든 플레이어에게 메시지 전송 (게임 루프의 STATE 전송 등에서 사용)
 	public void WriteAll(String msg) {
 		// 전송 중 누가 퇴장해도 문제없도록 현재 접속자 목록을 복사해서 순회한다
 		UserService[] users = UserVec.toArray(new UserService[0]);
@@ -98,11 +125,21 @@ public class GameServer {
 		private BufferedWriter out;
 		private Socket client_socket; // 클라이언트와 통신하는 소켓객체
 		private String UserName = ""; // TODO: READY에서 닉네임이 확정되면 저장
+		private int playerId = 0; // 플레이어 ID (1 또는 2). 0이면 아직 참가(JOIN_OK) 전
 
 		public UserService(Socket client_socket) throws IOException {
 			this.client_socket = client_socket;
 			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8)); // 소켓 입력 스트림
 			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8)); // 소켓 출력 스트림
+		}
+
+		// 플레이어 ID는 로비 처리(LobbyManager)가 JOIN_OK를 보내기 전에 넣고, 게임 로직이 읽는다
+		public void setPlayerId(int id) {
+			playerId = id;
+		}
+
+		public int getPlayerId() {
+			return playerId;
 		}
 
 		// 퇴장 처리. 수신 오류와 송신 오류 양쪽에서 호출될 수 있으므로 한 번만 처리되게 한다
@@ -116,7 +153,14 @@ public class GameServer {
 				e.printStackTrace();
 			}
 			System.out.println("사용자 퇴장 " + UserName + ". 현재 참가자 수 " + UserVec.size());
-			// TODO: 남은 플레이어에게 PARTNER_LEFT, LOBBY 전송 (P2 연결 끊김 처리)
+			// QUIT와 연결 끊김 모두 여기를 지나므로, 로비 처리에 알리는 것도 여기서 한 번만 한다
+			// (남은 플레이어에게 PARTNER_LEFT, LOBBY를 보내는 일은 LobbyManager가 한다)
+			// lobby.onLeave(this); // TODO: LobbyManager가 올라오면 주석 해제
+			// TODO: 게임 중에 한 명이 나가면 게임 종료 후 로비로 (13주차, 연결 끊김 처리)
+			GameLoop g = game;
+			if (UserVec.isEmpty() && g != null && g.isRunning()) {
+				g.stopLoop(); // 모두 나갔으면 게임 루프도 멈춘다
+			}
 		}
 
 		// 이 플레이어에게 메시지 한 줄 전송
@@ -153,12 +197,29 @@ public class GameServer {
 					String data = (args.length > 1) ? args[1] : "";
 					System.out.println("[" + type + "] " + data); // 받은 메시지를 화면에 출력
 
-					// TODO: common.Protocol 상수가 확정되면 메시지 종류별로 처리
-					// switch (type) {
-					// case Protocol.JOIN: ...
-					// case Protocol.READY: ...
-					// case Protocol.INPUT: ...
-					// }
+					// 메시지 종류만 보고 담당 처리로 넘긴다. 데이터를 나누는 일은 받는 쪽이 한다
+					switch (type) {
+					case Protocol.JOIN: // 참가 요청 → 로비 처리
+						// lobby.onJoin(this); // TODO: LobbyManager가 올라오면 주석 해제
+						break;
+					// case Protocol.READY: // 11주차: READY 상수 추가 후
+					// 	lobby.onReady(this, data);
+					// 	break;
+					case Protocol.INPUT: { // 이동 방향 → 게임 로직 (방향만 저장, 이동은 게임 루프가 계산)
+						GameLoop g = game;
+						if (g != null && g.isRunning()) {
+							g.onInput(getPlayerId(), data);
+						} else {
+							System.out.println("게임 중이 아니라 INPUT 무시");
+						}
+						break;
+					}
+					case Protocol.QUIT: // 나가기
+						logout();
+						return; // 소켓을 닫았으므로 수신 스레드 종료
+					default: // 모르는 종류는 무시하고 로그만 남긴다
+						System.out.println("알 수 없는 메시지 무시: " + msg);
+					}
 				} catch (IOException e) {
 					System.out.println("in.readLine() error");
 					logout();

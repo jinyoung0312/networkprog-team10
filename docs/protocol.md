@@ -149,9 +149,9 @@ TCP는 보낸 데이터가 순서대로 빠짐없이 도착하는 것을 보장�
 
 ## 7. common.Protocol에 둘 상수 (예정)
 
-현재 들어 있는 상수: `SEP_TYPE`, `JOIN_FAIL`, `FAIL_FULL`(JOIN_FAIL 사유 `FULL`). 나머지는 구현하면서 추가한다.
+현재 들어 있는 상수: `PORT`, `TICK_MS`, `SEP_TYPE`, `SEP_ITEM`, `SEP_VALUE`, 메시지 종류 `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `QUIT`, `START`, `INPUT`, `STATE`, JOIN_FAIL 사유 `FAIL_FULL`(`FULL`), STATE 항목 종류 `ITEM_TEAM`(`T`)·`ITEM_PLAYER`(`P`), P 항목 값 `DIR_LEFT`(`L`)·`DIR_RIGHT`(`R`)·`ALIVE`(`A`)·`DOWN`(`D`). 나머지는 구현하면서 추가한다.
 
-- 포트: `PORT = 30000` (지금은 `GameServer.PORT`에 있음)
+- 포트: `PORT = 30000`
 - 메시지 종류: `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `LOBBY`, `READY`, `READY_FAIL`, `START`, `INPUT`, `STATE`, `LEVELUP`, `SELECT`, `RESUME`, `GAMEOVER`, `RANK_REQ`, `RANK`, `QUIT`, `PARTNER_LEFT`, `PING`, `QUICK`
 - 구분 문자: `SEP_TYPE = "|"`, `SEP_ITEM = ";"`, `SEP_VALUE = ","`
 - 틱: 초당 30회 (`TICK_MS = 33`)
