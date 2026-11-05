@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-네트워크프로그래밍 10조의 **2인 협동 서바이벌 게임**. 순수 Java(JDK 21) 프로젝트이며, 빌드 도구(Maven/Gradle) 없이 Eclipse 프로젝트 설정(`.project`, `.classpath`)으로 관리된다. 외부 라이브러리 의존성은 없다.
+네트워크프로그래밍 10조의 **2인 협동 서바이벌 게임 "커비 서바이벌"**. 순수 Java(JDK 21) 프로젝트이며, 빌드 도구(Maven/Gradle) 없이 Eclipse 프로젝트 설정(`.project`, `.classpath`)으로 관리된다. 외부 라이브러리 의존성은 없다.
 
-현재는 뼈대만 생성된 초기 단계로, 각 클래스는 비어 있다.
+현재 진행 상황: `GameServer`에 접속 받기, 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`)까지 구현되어 있다. 메시지 종류별 처리, 게임 루프, `common.Protocol` 상수, 클라이언트는 아직 비어 있다. 진행 상황이 바뀌면 이 문단을 고친다.
 
 ## 빌드 및 실행
 
@@ -17,6 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 javac -encoding UTF-8 -d bin $(find src -name "*.java")
 
 # 서버 실행 → 클라이언트는 별도 터미널에서 2개 실행 (2인 플레이)
+# 레포 루트에서 실행해야 assets/images/ 상대 경로로 그림을 찾는다 (Eclipse 실행도 작업 폴더가 프로젝트 루트)
 java -cp bin server.GameServer
 java -cp bin client.GameClient
 ```
@@ -38,6 +39,35 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 
 `common` 패키지는 서버·클라이언트 양쪽에서 사용되므로, 프로토콜을 변경할 때는 `server`와 `client` 양쪽의 송수신 코드를 함께 수정해야 한다. `server`와 `client`는 서로를 직접 참조하지 않고 `common`만 공유하는 구조를 유지한다.
 
+### 계획된 파일 구성과 담당
+
+같은 파일을 두 사람이 동시에 고치지 않도록 파일 단위로 담당을 나눈다. 아래는 계획이며, 파일을 새로 만들 때 이 구분을 따른다.
+
+| 위치 | 역할 | 담당 |
+| --- | --- | --- |
+| `server/GameServer` (내부 클래스 `UserService` 포함) | 서버 진입점, 접속 받기(accept), 접속자 목록(`UserVec`), 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`), 메시지 종류에 따라 로비·게임·랭킹 처리로 넘기기 | 윤진영 |
+| `server` 게임 관련 클래스 (게임 루프, 플레이어, 몬스터, 무기 등) | 게임 루프, `STATE` 전송, 게임 로직 전체 | 윤진영 |
+| `server/LobbyManager` | 로비 처리 (`JOIN`, `READY`, `LOBBY`, `START`) | 채민우 |
+| `server/RankingStore` | 기록 파일 저장, 랭킹 조회 (`RANK_REQ`, `RANK`) | 채민우 |
+| `client/GameClient`, `client` 화면 클래스 | Swing 화면 전체 (접속·로비·게임·레벨업·결과·랭킹) | 채민우 |
+| `client/net` 패키지 | 클라이언트 통신 계층 (서버 접속, 송신, 수신 스레드, 메시지 파싱, 연결 끊김 감지) | 채민우 |
+| `client/Assets` | 그림 파일 로딩과 보관 (아래 "그림 리소스" 규칙) | 채민우 |
+| `assets/images/`, `assets/README.md` | 그림 파일, 필요한 파일 목록, 출처 표 | 채민우 |
+| `common/Protocol` 등 | 메시지 종류 상수, 구분 문자, 코드 표 | 공동 |
+
+담당이 다른 클래스끼리는 공개 메서드로만 호출한다(예: `UserService`가 `LobbyManager`의 메서드를 호출, 게임 종료 시 게임 루프가 `RankingStore`에 기록 저장). 이런 공개 메서드의 이름이나 인자를 바꿀 때는 상대 담당자에게 먼저 알린다.
+
+## 그림 리소스 (교체 가능하게 유지)
+
+캐릭터 그림은 '별의 커비' 캐릭터를 비상업적 수업 목적으로 사용하며, 나중에 다른 그림으로 바꿀 수 있어야 한다. 그래서 그림은 코드와 분리한다.
+
+- 그림 파일은 레포 루트의 `assets/images/`에 두고, 파일 이름 규칙과 출처는 `assets/README.md`를 따른다.
+- 그림 파일 경로와 파일 이름 문자열은 `client/Assets` 한 클래스에만 둔다. 화면 코드는 `Assets`의 메서드로 캐릭터 코드(`C1`), 몬스터·무기 종류 번호로 그림을 받아서 그리기만 한다.
+- `Assets`는 시작할 때 그림을 한 번 읽어 보관한다. 파일이 없거나 읽기에 실패하면 예외로 멈추지 않고 `null`을 돌려주며, 화면 코드는 그때 색깔 도형으로 대신 그린다.
+- 화면에 그리는 크기는 `common`의 크기 상수로 정하고 그림 원본 크기를 쓰지 않는다. 충돌 판정은 서버의 크기 상수로만 하며 그림과 무관하다.
+- 캐릭터 이름(예: 커비)을 코드, 상수, 프로토콜 값에 쓰지 않는다. 코드는 `C1`, `C2`, 몬스터 `1`~`3`처럼 번호로 정한다.
+- 서버(`server`)와 `common`은 그림을 전혀 다루지 않는다.
+
 ## 게임 설계 (제안서 기준)
 
 - 2인 협동 서바이벌(뱀파이어 서바이버즈 스타일). 두 플레이어가 같은 맵에서 몰려오는 몬스터를 막으며 제한 시간을 버틴다.
@@ -49,17 +79,19 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 - TCP 소켓. 메시지 하나는 한 줄 텍스트(줄바꿈으로 구분)이며 형식은 `종류|데이터`.
 - 수신 측은 `readLine()` 후 `split("\\|", 2)`로 종류와 데이터를 나눈다. 데이터 안에서는 레코드를 `;`, 필드를 `,`로 구분한다.
 - 메시지 종류 문자열은 `common.Protocol`의 상수만 사용한다(문자열 직접 입력 금지).
-- 예정 메시지: LOGIN, LOBBY, READY, START, INPUT, STATE, LEVELUP, SELECT, GAMEOVER, RANKING
+- 포트는 `30000`. 지금은 `GameServer.PORT`에 있고, 클라이언트도 같은 값을 써야 하므로 `common.Protocol.PORT`로 옮긴다.
+- 메시지 목록, 형식, 전송 시점, 수신 후 처리는 `docs/protocol.md`를 따른다.
 
 ## 작업 규칙
 
 - JDK 표준 라이브러리(Swing, java.net 등)만 사용한다. 외부 라이브러리 추가나 인터넷 오픈소스 코드 복사는 금지한다(수업 규정상 복사가 확인되면 F).
-- 담당: `server` = 윤진영(백엔드), `client` = 채민우(프론트엔드), `common` = 공동. 다른 사람 담당 패키지를 수정해야 하면 수정 전에 사용자에게 먼저 확인한다.
-- `common`(프로토콜)을 변경하면 커밋 메시지에 그 사실을 적는다.
+- 담당은 위 "계획된 파일 구성과 담당" 표를 따른다. 요약하면 윤진영 = 서버 접속 관리·게임 로직, 채민우 = 클라이언트 전체(화면과 통신 계층) + 서버의 로비·랭킹, 공동 = `common`. 다른 사람 담당 파일을 수정해야 하면 수정 전에 사용자에게 먼저 확인한다.
+- `common`(프로토콜)을 변경하면 커밋 메시지에 그 사실을 적고 `docs/protocol.md`도 함께 고친다.
 - Swing 화면 갱신은 EDT에서 한다(`SwingUtilities.invokeLater`). 네트워크 수신은 별도 스레드에서 처리한다.
+- 서버 코드는 수업 예제(ServerEx)와 같은 구조와 이름을 따른다: 접속자 목록 `UserVec`, 플레이어별 스레드 `UserService`, 한 명에게 전송 `WriteOne`, 전체 전송 `WriteAll`. 새 코드도 이 구조에 맞춰 추가하고, 주석은 한국어로 짧게 단다.
 
 ## 참고 문서
 
 - 계획·설계 문서는 `docs/` 폴더에 모아 둔다. 기능을 구현하거나 설계를 바꾸기 전에 `docs/`에서 관련 문서를 먼저 확인한다.
 - 계획이 바뀌면 관련 문서도 함께 수정한다.
-- 현재 문서: `docs/proposal.md` (기능 우선순위, 메시지 목록, 주차별 일정)
+- 현재 문서: `docs/proposal.md` (기능 우선순위, 역할 분담, 주차별 일정), `docs/protocol.md` (메시지 목록과 형식, 구현 메모), `assets/README.md` (그림 파일 목록과 출처)
