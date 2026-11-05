@@ -1,0 +1,75 @@
+// GameState.java (STATE 메시지 하나를 파싱한 화면용 데이터)
+
+package client;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import common.Protocol;
+
+// 수신 스레드가 새로 만들어 통째로 바꿔 끼우고, 화면은 읽기만 한다
+// 그래서 만든 뒤에는 값을 바꾸지 않는다
+public class GameState {
+
+	// T 항목: 팀 정보
+	public int remainSec;
+	public int level;
+	public int exp;
+	public int expNeed;
+	public int kills;
+
+	// P 항목: 플레이어
+	public final List<PlayerInfo> players = new ArrayList<>();
+
+	public static class PlayerInfo {
+		public int id;
+		public int x, y;
+		public int hp, maxHp;
+		public boolean faceLeft; // 방향 L이면 true (그림 좌우 반전)
+		public boolean down; // 상태 D(쓰러짐)이면 true
+		public int revive; // 부활 진행도 0~100
+	}
+
+	// STATE의 데이터 부분을 파싱한다. 예: "T,583,1,0,100,0;P,1,1020,980,85,100,R,A,0;P,2,…"
+	// 모르는 항목(M, W, G 등 아직 안 만든 것)은 건너뛴다
+	public static GameState parse(String data) {
+		GameState s = new GameState();
+		for (String item : data.split(Protocol.SEP_ITEM)) {
+			String[] v = item.split(Protocol.SEP_VALUE);
+			if (v.length == 0) {
+				continue;
+			}
+			String kind = v[0];
+			if (kind.equals(Protocol.ITEM_TEAM) && v.length >= 6) {
+				s.remainSec = Integer.parseInt(v[1]);
+				s.level = Integer.parseInt(v[2]);
+				s.exp = Integer.parseInt(v[3]);
+				s.expNeed = Integer.parseInt(v[4]);
+				s.kills = Integer.parseInt(v[5]);
+			} else if (kind.equals(Protocol.ITEM_PLAYER) && v.length >= 9) {
+				PlayerInfo p = new PlayerInfo();
+				p.id = Integer.parseInt(v[1]);
+				p.x = Integer.parseInt(v[2]);
+				p.y = Integer.parseInt(v[3]);
+				p.hp = Integer.parseInt(v[4]);
+				p.maxHp = Integer.parseInt(v[5]);
+				p.faceLeft = v[6].equals(Protocol.DIR_LEFT);
+				p.down = v[7].equals(Protocol.DOWN);
+				p.revive = Integer.parseInt(v[8]);
+				s.players.add(p);
+			}
+			// TODO: 11주차 M(몬스터), W(무기), 12주차 G(경험치 보석)
+		}
+		return s;
+	}
+
+	// ID로 플레이어 찾기 (카메라 기준이 되는 내 캐릭터 찾을 때)
+	public PlayerInfo findPlayer(int id) {
+		for (PlayerInfo p : players) {
+			if (p.id == id) {
+				return p;
+			}
+		}
+		return null;
+	}
+}

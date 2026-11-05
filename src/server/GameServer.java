@@ -21,7 +21,7 @@ public class GameServer {
 
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
-	// private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우). TODO: LobbyManager가 올라오면 주석 해제
+	private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우)
 	private volatile GameLoop game = null; // 진행 중인 게임 (게임 중이 아니면 null)
 
 	public static void main(String[] args) {
@@ -155,7 +155,7 @@ public class GameServer {
 			System.out.println("사용자 퇴장 " + UserName + ". 현재 참가자 수 " + UserVec.size());
 			// QUIT와 연결 끊김 모두 여기를 지나므로, 로비 처리에 알리는 것도 여기서 한 번만 한다
 			// (남은 플레이어에게 PARTNER_LEFT, LOBBY를 보내는 일은 LobbyManager가 한다)
-			// lobby.onLeave(this); // TODO: LobbyManager가 올라오면 주석 해제
+			lobby.onLeave(this);
 			// TODO: 게임 중에 한 명이 나가면 게임 종료 후 로비로 (13주차, 연결 끊김 처리)
 			GameLoop g = game;
 			if (UserVec.isEmpty() && g != null && g.isRunning()) {
@@ -200,7 +200,7 @@ public class GameServer {
 					// 메시지 종류만 보고 담당 처리로 넘긴다. 데이터를 나누는 일은 받는 쪽이 한다
 					switch (type) {
 					case Protocol.JOIN: // 참가 요청 → 로비 처리
-						// lobby.onJoin(this); // TODO: LobbyManager가 올라오면 주석 해제
+						lobby.onJoin(this);
 						break;
 					// case Protocol.READY: // 11주차: READY 상수 추가 후
 					// 	lobby.onReady(this, data);
