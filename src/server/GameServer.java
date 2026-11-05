@@ -9,8 +9,11 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Vector;
+
+import common.Protocol;
 
 public class GameServer {
 
@@ -41,7 +44,7 @@ public class GameServer {
 				Socket client_socket = listener.accept(); // accept가 일어나기 전까지는 무한 대기
 				if (UserVec.size() >= MAX_USER) { // 이미 2명이 접속해 있으면 더 받지 않는다
 					System.out.println("정원 초과로 접속 거부 " + client_socket);
-					client_socket.close();
+					rejectFull(client_socket);
 					continue;
 				}
 				System.out.println("새로운 참가자 from " + client_socket);
@@ -56,6 +59,27 @@ public class GameServer {
 				}
 			}
 		}
+	}
+
+	// 정원 초과 접속자: JOIN 한 줄을 받은 뒤 JOIN_FAIL|FULL을 보내고 연결을 끊는다
+	// accept 루프가 멈추지 않도록 별도 스레드에서 처리한다
+	private void rejectFull(Socket socket) {
+		new Thread(() -> {
+			try (socket) { // 끝나면 소켓을 닫는다
+				socket.setSoTimeout(3000); // JOIN은 3초까지만 기다린다
+				BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+				BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+				try {
+					in.readLine(); // 보통 JOIN|. 내용과 상관없이 거절한다
+				} catch (SocketTimeoutException e) {
+					// JOIN이 오지 않아도 거절 메시지는 보낸다
+				}
+				out.write(Protocol.JOIN_FAIL + Protocol.SEP_TYPE + Protocol.FAIL_FULL + "\n");
+				out.flush();
+			} catch (IOException e) {
+				System.out.println("접속 거부 처리 중 오류: " + e.getMessage());
+			}
+		}).start();
 	}
 
 	// 접속한 모든 플레이어에게 메시지 전송 (나중에 게임 루프의 STATE 전송 등에서 사용)
@@ -73,7 +97,7 @@ public class GameServer {
 		private BufferedReader in;
 		private BufferedWriter out;
 		private Socket client_socket; // 클라이언트와 통신하는 소켓객체
-		private String UserName = ""; // TODO: LOGIN 메시지 처리 시 닉네임 저장
+		private String UserName = ""; // TODO: READY에서 닉네임이 확정되면 저장
 
 		public UserService(Socket client_socket) throws IOException {
 			this.client_socket = client_socket;
@@ -92,7 +116,7 @@ public class GameServer {
 				e.printStackTrace();
 			}
 			System.out.println("사용자 퇴장 " + UserName + ". 현재 참가자 수 " + UserVec.size());
-			// TODO: 남은 플레이어에게 연결 끊김 알림 (P2 연결 끊김 처리)
+			// TODO: 남은 플레이어에게 PARTNER_LEFT, LOBBY 전송 (P2 연결 끊김 처리)
 		}
 
 		// 이 플레이어에게 메시지 한 줄 전송
@@ -131,7 +155,7 @@ public class GameServer {
 
 					// TODO: common.Protocol 상수가 확정되면 메시지 종류별로 처리
 					// switch (type) {
-					// case Protocol.LOGIN: ...
+					// case Protocol.JOIN: ...
 					// case Protocol.READY: ...
 					// case Protocol.INPUT: ...
 					// }
