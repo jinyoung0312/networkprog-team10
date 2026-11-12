@@ -3,6 +3,7 @@
 package server;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.Random;
 
 import common.Protocol;
@@ -23,8 +24,10 @@ public class GameLoop extends Thread {
 	private final GameServer server;
 	private final Player[] players;
 	private final ArrayList<Monster> monsters = new ArrayList<>(); // 게임 루프 스레드에서만 쓴다
+	private final ArrayList<Projectile> projectiles = new ArrayList<>(); // 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
 	private int spawnTimer = 0; // 다음 생성까지 남은 틱
+	private int kills = 0; // 팀 처치 수 (STATE의 T 항목)
 	private volatile boolean running = true;
 	private long remainMs = TIME_LIMIT_SEC * 1000L; // 남은 시간. 틱마다 줄인다 (레벨업 일시정지 중에는 안 줄게 하기 위해)
 
@@ -110,11 +113,103 @@ public class GameLoop extends Thread {
 	private void update() {
 		remainMs -= Protocol.TICK_MS;
 		for (Player p : players) {
+			p.tick();
 			p.move(MAP_W, MAP_H);
 		}
 		spawnMonsters();
 		moveMonsters();
-		// TODO: 11주차 무기·충돌, 12주차 경험치
+		checkMonsterContacts();
+		fireWeapons();
+		moveProjectiles();
+		checkProjectileHits();
+		// TODO: 12주차 경험치, 모두 쓰러지면 게임 오버
+	}
+
+	// 두 원(중심, 반지름)이 겹치는지. 충돌 판정은 모두 이것으로 한다
+	private static boolean touching(double x1, double y1, int r1, double x2, double y2, int r2) {
+		double dx = x1 - x2, dy = y1 - y2;
+		int r = r1 + r2;
+		return dx * dx + dy * dy < r * r; // 제곱끼리 비교
+	}
+
+	// 살아 있는 플레이어에 닿은 몬스터가 있으면 피해를 준다 (맞은 직후 HURT_COOLDOWN_TICKS 동안은 안 맞는다)
+	// 여러 마리가 닿아 있으면 그중 가장 큰 피해 하나만 준다 (목록 순서와 상관없이 결과가 같도록)
+	private void checkMonsterContacts() {
+		for (Player p : players) {
+			if (!p.canBeHurt()) {
+				continue;
+			}
+			int maxDamage = 0;
+			for (Monster m : monsters) {
+				if (touching(p.getX(), p.getY(), Player.RADIUS, m.getX(), m.getY(), m.getRadius())) {
+					maxDamage = Math.max(maxDamage, m.getDamage());
+				}
+			}
+			if (maxDamage > 0) {
+				p.takeDamage(maxDamage);
+			}
+		}
+	}
+
+	// 투사체가 몬스터에 닿으면 투사체는 사라지고 몬스터 체력이 준다. 체력이 0 이하면 몬스터를 없앤다
+	private void checkProjectileHits() {
+		Iterator<Projectile> it = projectiles.iterator();
+		while (it.hasNext()) {
+			Projectile pr = it.next();
+			for (Monster m : monsters) {
+				if (touching(pr.getX(), pr.getY(), pr.getRadius(), m.getX(), m.getY(), m.getRadius())) {
+					it.remove(); // 한 발은 한 마리만 맞힌다
+					if (m.takeDamage(pr.getDamage())) {
+						monsters.remove(m);
+						kills++;
+					}
+					break; // monsters를 바꿨으므로 바로 빠져나온다
+				}
+			}
+		}
+	}
+
+	// 살아 있는 플레이어의 무기가 준비되면 사거리 안의 가장 가까운 몬스터에게 쏜다
+	private void fireWeapons() {
+		for (Player p : players) {
+			for (Weapon w : p.getWeapons()) {
+				w.tick();
+				if (!p.isAlive() || !w.isReady()) {
+					continue;
+				}
+				Monster target = nearestMonster(p.getX(), p.getY(), w.getRange());
+				if (target != null) { // 목표가 없으면 쏘지 않고 준비 상태로 기다린다
+					projectiles.add(w.fire(p.getId(), p.getX(), p.getY(), target.getX(), target.getY()));
+				}
+			}
+		}
+	}
+
+	// (x, y)에서 range 안에 있는 가장 가까운 몬스터. 없으면 null
+	private Monster nearestMonster(double x, double y, double range) {
+		Monster best = null;
+		double bestDist = range * range; // 제곱끼리 비교
+		for (Monster m : monsters) {
+			double dx = m.getX() - x, dy = m.getY() - y;
+			double dist = dx * dx + dy * dy;
+			if (dist <= bestDist) {
+				bestDist = dist;
+				best = m;
+			}
+		}
+		return best;
+	}
+
+	// 투사체를 움직이고, 수명이 다했거나 맵 밖으로 나간 것은 없앤다
+	private void moveProjectiles() {
+		Iterator<Projectile> it = projectiles.iterator();
+		while (it.hasNext()) {
+			Projectile pr = it.next();
+			pr.move();
+			if (pr.isExpired(MAP_W, MAP_H)) {
+				it.remove();
+			}
+		}
 	}
 
 	// SPAWN_INTERVAL_TICKS마다 살아 있는 플레이어 한 명 주변(화면 밖)에 몬스터를 만든다
@@ -189,20 +284,23 @@ public class GameLoop extends Thread {
 		return best;
 	}
 
-	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…
+	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…;W,…
 	private String makeState() {
 		String v = Protocol.SEP_VALUE;
 		int remainSec = (int) ((Math.max(remainMs, 0) + 999) / 1000); // 올림
 		StringBuilder sb = new StringBuilder();
 		sb.append(Protocol.STATE).append(Protocol.SEP_TYPE);
-		// 레벨·경험치·처치 수는 12주차에 구현. 지금은 고정값
+		// 레벨·경험치는 12주차에 구현. 지금은 고정값
 		sb.append(Protocol.ITEM_TEAM).append(v).append(remainSec).append(v).append(1).append(v).append(0).append(v)
-				.append(100).append(v).append(0);
+				.append(100).append(v).append(kills);
 		for (Player p : players) {
 			sb.append(Protocol.SEP_ITEM).append(p.toState());
 		}
 		for (Monster m : monsters) {
 			sb.append(Protocol.SEP_ITEM).append(m.toState());
+		}
+		for (Projectile pr : projectiles) {
+			sb.append(Protocol.SEP_ITEM).append(pr.toState());
 		}
 		return sb.toString();
 	}

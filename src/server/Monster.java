@@ -10,7 +10,8 @@ public class Monster {
 	private final int type; // 종류 (Protocol.MONSTER_BASIC 등)
 	private final int radius; // 충돌용 반지름(px). 클라이언트도 같은 값으로 그린다
 	private final double speed; // 한 틱에 움직이는 거리(px)
-	private int hp; // 체력 (무기·충돌 작업에서 사용)
+	private final int damage; // 플레이어에게 닿았을 때 주는 피해
+	private int hp; // 체력. 0이 되면 죽는다
 	private double x, y; // 맵 위치(px)
 
 	public Monster(int type, double x, double y) {
@@ -20,6 +21,19 @@ public class Monster {
 		radius = Protocol.monsterRadius(type);
 		speed = speedOf(type);
 		hp = maxHpOf(type);
+		damage = damageOf(type);
+	}
+
+	// 종류별 닿았을 때 피해
+	private static int damageOf(int type) {
+		switch (type) {
+		case Protocol.MONSTER_FAST:
+			return 4;
+		case Protocol.MONSTER_TANK:
+			return 10;
+		default:
+			return 5;
+		}
 	}
 
 	// 종류별 이동 속도. 플레이어(4.0)보다 느려서 계속 움직이면 도망칠 수 있다
@@ -60,6 +74,16 @@ public class Monster {
 
 	public int getHp() {
 		return hp;
+	}
+
+	public int getDamage() {
+		return damage;
+	}
+
+	// 무기에 맞았을 때. 체력이 0 이하가 되면 true (죽음)
+	public boolean takeDamage(int dmg) {
+		hp -= dmg;
+		return hp <= 0;
 	}
 
 	// 한 틱 동안 목표 위치(가장 가까운 플레이어) 쪽으로 움직인다
