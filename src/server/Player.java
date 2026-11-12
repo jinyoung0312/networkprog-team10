@@ -30,6 +30,19 @@ public class Player {
 		return id;
 	}
 
+	public double getX() {
+		return x;
+	}
+
+	public double getY() {
+		return y;
+	}
+
+	// 몬스터는 살아 있는 플레이어만 쫓는다
+	public boolean isAlive() {
+		return state.equals(Protocol.ALIVE);
+	}
+
 	// 수신 스레드가 INPUT을 받았을 때 부른다. 실제 이동은 다음 틱에 move()가 한다
 	public void setInput(int dx, int dy) {
 		this.dx = dx;
