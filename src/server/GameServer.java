@@ -202,9 +202,9 @@ public class GameServer {
 					case Protocol.JOIN: // 참가 요청 → 로비 처리
 						lobby.onJoin(this);
 						break;
-					// case Protocol.READY: // 11주차: READY 상수 추가 후
-					// 	lobby.onReady(this, data);
-					// 	break;
+					case Protocol.READY: // 닉네임·캐릭터·준비 → 로비 처리
+						lobby.onReady(this, data);
+						break;
 					case Protocol.INPUT: { // 이동 방향 → 게임 로직 (방향만 저장, 이동은 게임 루프가 계산)
 						GameLoop g = game;
 						if (g != null && g.isRunning()) {

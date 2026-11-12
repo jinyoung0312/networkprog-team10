@@ -8,7 +8,7 @@ import common.Protocol;
 // 이동 방향(dx, dy)만 수신 스레드가 INPUT을 받을 때 바꾸므로 volatile로 둔다
 public class Player {
 
-	public static final int RADIUS = 16; // 충돌·맵 경계용 반지름(px). 화면에 그리는 크기와 무관
+	public static final int RADIUS = Protocol.PLAYER_RADIUS; // 충돌·맵 경계용 반지름(px). 클라이언트도 같은 값으로 그린다
 	public static final int MAX_HP = 100; // 최대 체력
 	public static final double SPEED = 4.0; // 한 틱에 움직이는 거리(px). 30틱이면 초당 약 120px
 

@@ -149,7 +149,18 @@ TCP는 보낸 데이터가 순서대로 빠짐없이 도착하는 것을 보장�
 
 ## 7. common.Protocol에 둘 상수 (예정)
 
-현재 들어 있는 상수: `PORT`, `TICK_MS`, `SEP_TYPE`, `SEP_ITEM`, `SEP_VALUE`, 메시지 종류 `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `QUIT`, `START`, `INPUT`, `STATE`, JOIN_FAIL 사유 `FAIL_FULL`(`FULL`), STATE 항목 종류 `ITEM_TEAM`(`T`)·`ITEM_PLAYER`(`P`), P 항목 값 `DIR_LEFT`(`L`)·`DIR_RIGHT`(`R`)·`ALIVE`(`A`)·`DOWN`(`D`). 나머지는 구현하면서 추가한다.
+현재 들어 있는 상수 (11주차까지 필요한 것):
+- 기본: `PORT`, `TICK_MS`, `SEP_TYPE`, `SEP_ITEM`, `SEP_VALUE`
+- 메시지 종류: `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `QUIT`, `LOBBY`, `READY`, `READY_FAIL`, `START`, `INPUT`, `STATE`
+- 거절 사유: JOIN_FAIL `FAIL_FULL`(`FULL`), READY_FAIL `FAIL_DUPLICATE`(`DUPLICATE`)·`FAIL_BAD_NAME`(`BAD_NAME`)
+- 캐릭터 코드: `CHAR_1`(`C1`), `CHAR_2`(`C2`)
+- STATE 항목 종류: `ITEM_TEAM`(`T`), `ITEM_PLAYER`(`P`), `ITEM_MONSTER`(`M`), `ITEM_WEAPON`(`W`)
+- P 항목 값: `DIR_LEFT`(`L`), `DIR_RIGHT`(`R`), `ALIVE`(`A`), `DOWN`(`D`)
+- 몬스터 종류 번호: `MONSTER_BASIC`(1, 기본), `MONSTER_FAST`(2, 빠름), `MONSTER_TANK`(3, 튼튼함)
+- 무기 종류 번호: `WEAPON_SHOT`(1, 투사체), `WEAPON_ORBIT`(2, 회전체), `WEAPON_AREA`(3, 범위 공격)
+- 크기(반지름, px): `PLAYER_RADIUS`(16), `monsterRadius(종류)`(기본 16, 빠름 12, 튼튼함 22). 서버 충돌 판정과 클라이언트 그리기가 같은 값을 쓴다(지름 = 반지름×2). 무기는 업그레이드로 크기가 바뀌므로 상수 없이 `W` 항목의 반지름을 쓴다. 경험치 보석 크기는 12주차에 추가한다
+
+나머지는 구현하면서 추가한다.
 
 - 포트: `PORT = 30000`
 - 메시지 종류: `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `LOBBY`, `READY`, `READY_FAIL`, `START`, `INPUT`, `STATE`, `LEVELUP`, `SELECT`, `RESUME`, `GAMEOVER`, `RANK_REQ`, `RANK`, `QUIT`, `PARTNER_LEFT`, `PING`, `QUICK`
