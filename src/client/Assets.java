@@ -23,7 +23,12 @@ public class Assets {
 		loadOne("player_C1.png");
 		loadOne("player_C2.png");
 		loadOne("background.png");
-		// TODO: 11주차 monster_1~3, weapon_1~2, 12주차 gem
+		loadOne("monster_1.png");
+		loadOne("monster_2.png");
+		loadOne("monster_3.png");
+		loadOne("weapon_1.png");
+		loadOne("weapon_2.png");
+		// TODO: 12주차 gem
 	}
 
 	private static void loadOne(String fileName) {
@@ -45,6 +50,16 @@ public class Assets {
 	// 캐릭터 그림. code는 C1, C2 (없으면 null)
 	public static BufferedImage player(String code) {
 		return images.get("player_" + code + ".png");
+	}
+
+	// 몬스터 그림. type은 종류 번호 1~3 (없으면 null)
+	public static BufferedImage monster(int type) {
+		return images.get("monster_" + type + ".png");
+	}
+
+	// 무기 오브젝트 그림. type은 종류 번호 1~2 (범위 공격 3은 그림 없이 원으로 그린다. 없으면 null)
+	public static BufferedImage weapon(int type) {
+		return images.get("weapon_" + type + ".png");
 	}
 
 	// 맵 바닥 타일 (없으면 null)
