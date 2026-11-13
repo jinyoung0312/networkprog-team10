@@ -124,7 +124,7 @@ public class GameServer {
 		private BufferedReader in;
 		private BufferedWriter out;
 		private Socket client_socket; // 클라이언트와 통신하는 소켓객체
-		private String UserName = ""; // TODO: READY에서 닉네임이 확정되면 저장
+		private String UserName = ""; // 닉네임. READY에서 확정되면 LobbyManager가 넣는다
 		private int playerId = 0; // 플레이어 ID (1 또는 2). 0이면 아직 참가(JOIN_OK) 전
 
 		public UserService(Socket client_socket) throws IOException {
@@ -140,6 +140,15 @@ public class GameServer {
 
 		public int getPlayerId() {
 			return playerId;
+		}
+
+		// 닉네임은 로비 처리(LobbyManager)가 READY에서 확정되면 넣고, 퇴장 로그·랭킹 저장에서 읽는다
+		public void setUserName(String name) {
+			UserName = name;
+		}
+
+		public String getUserName() {
+			return UserName;
 		}
 
 		// 퇴장 처리. 수신 오류와 송신 오류 양쪽에서 호출될 수 있으므로 한 번만 처리되게 한다
