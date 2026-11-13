@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 네트워크프로그래밍 10조의 **2인 협동 서바이벌 게임 "커비 서바이벌"**. 순수 Java(JDK 21) 프로젝트이며, 빌드 도구(Maven/Gradle) 없이 Eclipse 프로젝트 설정(`.project`, `.classpath`)으로 관리된다. 외부 라이브러리 의존성은 없다.
 
-현재 진행 상황: `GameServer`에 접속 받기, 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`), 정원 초과 접속 거절(`JOIN_FAIL|FULL`)까지 구현되어 있다. `common.Protocol`에는 11주차까지 필요한 상수(포트, 틱, 구분 문자, 접속·로비·게임 메시지 종류, 거절 사유, 캐릭터 코드, STATE의 `T`·`P`·`M`·`W` 항목, 몬스터·무기 종류 번호, 플레이어·몬스터 반지름)만 있다(목록은 `docs/protocol.md` 7장). `UserService`에 메시지 종류별 분기(`JOIN`, `READY`, `INPUT`, `QUIT`)와 `setPlayerId`/`getPlayerId`가 있다. `startGame()`이 `START`를 보내고 게임 루프(`GameLoop`, `Player`, `Monster`, `Weapon`, `Projectile`)를 시작하며, 게임 루프는 약 30회/초로 다음을 하고 `STATE`(`T`, `P`, `M`, `W` 항목, `T`의 처치 수 포함)를 보낸다: `INPUT` 방향대로 플레이어 이동, 약 1초마다 플레이어에게서 700px 떨어진 화면 밖에 몬스터 생성(종류 1~3, 최대 150마리)과 가장 가까운 살아 있는 플레이어 추적, 플레이어마다 투사체 무기 하나로 사거리(480px) 안의 가장 가까운 몬스터에게 자동 발사, 투사체-몬스터 충돌(몬스터 체력 감소·처치), 몬스터-플레이어 충돌(닿은 몬스터 중 가장 큰 피해, 맞은 뒤 0.5초 무적, 체력 0이면 `DOWN`으로 이동·공격 불가). 레벨·경험치는 고정값이고, 모두 쓰러져도 게임 오버(`GAMEOVER`)는 아직 없다(12주차). `LobbyManager`는 10주차 임시 처리로, `JOIN` 시 빈 플레이어 ID(1 또는 2)를 넣어 `JOIN_OK`를 보내고 두 명이 모이면 바로 `startGame()`을 부른다(`onReady`는 빈 메서드, 퇴장 시 `PARTNER_LEFT`는 13주차). 클라이언트는 접속 화면(`ConnectPanel`), 게임 화면(`GamePanel`: `STATE`의 `T`·`P` 그리기, 내 캐릭터 중심 카메라, 방향이 바뀔 때만 `INPUT` 전송), `STATE` 파싱(`GameState`), 통신 계층(`client/net`), 그림 로딩(`Assets`, 그림이 없으면 도형으로 그림)까지 있다. 임시로 캐릭터 그리는 크기(32px)는 `GamePanel`에 두었고, 캐릭터는 1번 = `C1`, 2번 = `C2`로 고정이다. 로비·`READY`, 서버의 경험치·레벨업·승패 판정·부활, 클라이언트의 몬스터·투사체 그리기(`M`·`W` 항목은 지금 무시), 레벨업·결과·랭킹 화면, `RankingStore`는 아직 없다. 진행 상황이 바뀌면 이 문단을 고친다.
+현재 진행 상황: `GameServer`에 접속 받기, 플레이어별 수신 스레드(`UserService`), 동기화된 송신(`WriteOne`), 전체 전송(`WriteAll`), 정원 초과 접속 거절(`JOIN_FAIL|FULL`)까지 구현되어 있다. `common.Protocol`에는 포트, 틱, 구분 문자, 접속·로비·게임 메시지 종류, 거절 사유(색 중복 포함), 캐릭터(색) 코드 `C1`~`C4`, STATE의 `T`·`P`·`M`·`W`·`G` 항목, 몬스터 종류 1~4·무기 종류 1~4 번호, 플레이어·몬스터·보석 반지름이 있고, 업그레이드 코드와 P3 상수는 이름만 정해 두었다(목록은 `docs/protocol.md` 7장). `UserService`에 메시지 종류별 분기(`JOIN`, `READY`, `INPUT`, `QUIT`)와 `setPlayerId`/`getPlayerId`, `setUserName`/`getUserName`이 있다. `startGame()`이 `START`를 보내고 게임 루프(`GameLoop`, `Player`, `Monster`, `Weapon`, `Projectile`)를 시작하며, 게임 루프는 약 30회/초로 다음을 하고 `STATE`(`T`, `P`, `M`, `W` 항목, `T`의 처치 수 포함)를 보낸다: `INPUT` 방향대로 플레이어 이동, 약 1초마다 플레이어에게서 700px 떨어진 화면 밖에 몬스터 생성(종류 1~3, 최대 150마리)과 가장 가까운 살아 있는 플레이어 추적, 플레이어마다 투사체 무기 하나로 사거리(480px) 안의 가장 가까운 몬스터에게 자동 발사, 투사체-몬스터 충돌(몬스터 체력 감소·처치), 몬스터-플레이어 충돌(닿은 몬스터 중 가장 큰 피해, 맞은 뒤 0.5초 무적, 체력 0이면 `DOWN`으로 이동·공격 불가). 레벨·경험치는 고정값이고, 모두 쓰러져도 게임 오버(`GAMEOVER`)는 아직 없다(12주차). `LobbyManager`는 10주차 임시 처리로, `JOIN` 시 빈 플레이어 ID(1 또는 2)를 넣어 `JOIN_OK`를 보내고 두 명이 모이면 바로 `startGame()`을 부른다(`onReady`는 빈 메서드, 퇴장 시 `PARTNER_LEFT`는 13주차). 클라이언트는 접속 화면(`ConnectPanel`), 게임 화면(`GamePanel`: `STATE`의 `T`·`P` 그리기, 내 캐릭터 중심 카메라, 방향이 바뀔 때만 `INPUT` 전송), `STATE` 파싱(`GameState`), 통신 계층(`client/net`), 그림 로딩(`Assets`, 그림이 없으면 도형으로 그림)까지 있다. 임시로 캐릭터 그리는 크기(32px)는 `GamePanel`에 두었고, 캐릭터는 1번 = `C1`, 2번 = `C2`로 고정이다. 로비·`READY`, 서버의 경험치·레벨업·승패 판정·부활, 클라이언트의 몬스터·투사체 그리기(`M`·`W` 항목은 지금 무시), 레벨업·결과·랭킹 화면, `RankingStore`는 아직 없다. 진행 상황이 바뀌면 이 문단을 고친다.
 
 ## 빌드 및 실행
 
@@ -65,10 +65,12 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 | --- | --- | --- | --- |
 | `LobbyManager(GameServer server)` (생성자) | `LobbyManager` (채민우) | `GameServer` | 서버가 시작할 때 `new LobbyManager(this)`로 한 번 만든다. `LobbyManager`는 받은 `server`로 `startGame()`, `WriteAll()`을 부른다 |
 | `onJoin(UserService user)` | `LobbyManager` (채민우) | `UserService` | `JOIN`을 받았을 때 |
-| `onReady(UserService user, String data)` | `LobbyManager` (채민우) | `UserService` | `READY`를 받았을 때. `data`는 `\|` 뒤 부분 그대로 (예: `진영,C1,1`) |
+| `onReady(UserService user, String data)` | `LobbyManager` (채민우) | `UserService` | `READY`를 받았을 때. `data`는 `\|` 뒤 부분 그대로 (예: `진영,C1,2,1`) |
 | `onLeave(UserService user)` | `LobbyManager` (채민우) | `UserService` | `QUIT`를 받았거나 연결이 끊겼을 때 |
 | `startGame()` | `GameServer` 쪽 (윤진영) | `LobbyManager` | 두 명 모두 준비됐을 때 (10주차 임시: 두 명 모두 `JOIN`했을 때). 게임 루프를 시작하고 `START` 메시지도 이 안에서 보낸다(맵 크기·제한 시간은 게임 쪽 값이므로) |
 | `setPlayerId(int id)`, `getPlayerId()` | `UserService` (윤진영) | `LobbyManager`가 `set`, 게임 로직이 `get` | `JOIN_OK`를 보내기 전에 플레이어 ID(1 또는 2)를 넣는다 |
+| `setUserName(String name)`, `getUserName()` | `UserService` (윤진영) | `LobbyManager`가 `set`, 서버 로그·랭킹 저장이 `get` | `READY`에서 닉네임이 확정되면 넣는다. 캐릭터(색)와 준비 여부는 `LobbyManager`가 보관한다 |
+| `String getColor(int playerId)`, `int getWeapon(int playerId)` | `LobbyManager` (채민우) | 게임 쪽 (`startGame()` 안) | 게임을 시작할 때 각 플레이어의 색(`C1`~)과 시작 무기 종류 번호를 읽는다. `synchronized`이며, `startGame()`이 `onReady` 안에서 불리므로 같은 스레드에서 불러도 막히지 않는다 (`docs/game-design.md` 12장) |
 
 - `UserService`는 메시지 종류만 보고 해당 메서드로 넘긴다. 데이터 부분을 나누는 일은 받는 쪽이 한다.
 - 받는 쪽은 넘겨받은 `UserService`의 `WriteOne()`으로 답장하고, 모두에게 보낼 때는 `GameServer`의 `WriteAll()`을 쓴다.
@@ -82,9 +84,9 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 
 - 그림 파일은 레포 루트의 `assets/images/`에 두고, 파일 이름 규칙과 출처는 `assets/README.md`를 따른다.
 - 그림 파일 경로와 파일 이름 문자열은 `client/Assets` 한 클래스에만 둔다. 화면 코드는 `Assets`의 메서드로 캐릭터 코드(`C1`), 몬스터·무기 종류 번호로 그림을 받아서 그리기만 한다.
-- `Assets`는 시작할 때 그림을 한 번 읽어 보관한다. 파일이 없거나 읽기에 실패하면 예외로 멈추지 않고 `null`을 돌려주며, 화면 코드는 그때 색깔 도형으로 대신 그린다.
+- `Assets`는 시작할 때 그림을 한 번 읽어 보관한다. 파일이 없거나 읽기에 실패하면 예외로 멈추지 않고 `null`을 돌려주며, 화면 코드는 그때 색깔 도형으로 대신 그린다. 걷기 프레임이 있으면 있는 장수만큼 돌리고, 하나도 없으면 기본 그림 한 장, 그것도 없으면 도형으로 그린다(`docs/game-design.md` 9-1).
 - 화면에 그리는 크기에 그림 원본 크기를 쓰지 않는다. 플레이어·몬스터·경험치 보석은 `common`의 크기 상수로, 무기 오브젝트는 `STATE`의 `W` 항목에 담긴 크기(반지름)로 그린다(업그레이드로 크기가 바뀌기 때문). 충돌 판정은 서버가 정한 크기로만 하며 그림과 무관하다.
-- 캐릭터 이름(예: 커비)을 코드, 상수, 프로토콜 값에 쓰지 않는다. 코드는 `C1`, `C2`, 몬스터 `1`~`3`처럼 번호로 정한다.
+- 캐릭터 이름(예: 커비)을 코드, 상수, 프로토콜 값에 쓰지 않는다. 코드는 `C1`, `C2`, 몬스터 `1`~`4`처럼 번호로 정한다.
 - 서버(`server`)와 `common`은 그림을 전혀 다루지 않는다.
 
 ## 게임 설계 (제안서 기준)
@@ -92,6 +94,7 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 - 2인 협동 서바이벌(뱀파이어 서바이버즈 스타일). 두 플레이어가 같은 맵에서 몰려오는 몬스터를 막으며 제한 시간을 버틴다.
 - **서버 권한 방식**: 게임 상태(위치, 몬스터, 충돌·피해, 경험치·레벨업)는 서버만 계산한다. 클라이언트는 키 입력을 보내고 서버가 보낸 상태를 그리기만 한다. 게임 로직을 클라이언트에 넣지 않는다.
 - 서버 게임 루프는 약 30회/초로 상태를 갱신해 두 클라이언트에 전송한다.
+- 플레이어·몬스터·보스·무기·업그레이드·맵의 수치와 행동, 화면 연출(걷기·그림자·피격 깜빡임)은 `docs/game-design.md`를 따른다. 수치를 바꿀 때는 코드와 이 문서를 같이 고친다.
 
 ## 통신 프로토콜
 
@@ -113,4 +116,4 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 
 - 계획·설계 문서는 `docs/` 폴더에 모아 둔다. 기능을 구현하거나 설계를 바꾸기 전에 `docs/`에서 관련 문서를 먼저 확인한다.
 - 계획이 바뀌면 관련 문서도 함께 수정한다.
-- 현재 문서: `docs/proposal.md` (기능 우선순위, 역할 분담, 주차별 일정), `docs/protocol.md` (메시지 목록과 형식, 구현 메모), `assets/README.md` (그림 파일 목록과 출처)
+- 현재 문서: `docs/proposal.md` (기능 우선순위, 역할 분담, 주차별 일정), `docs/protocol.md` (메시지 목록과 형식, 구현 메모), `docs/game-design.md` (플레이어·몬스터·무기·업그레이드·맵의 수치와 행동, 화면 연출, 필요한 그림), `assets/README.md` (그림 파일 목록과 출처)
