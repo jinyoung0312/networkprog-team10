@@ -23,16 +23,19 @@ public class GameClient extends JFrame implements MessageListener {
 
 	// 화면 이름 (CardLayout)
 	private static final String SCREEN_CONNECT = "connect";
+	private static final String SCREEN_LOBBY = "lobby";
 	private static final String SCREEN_GAME = "game";
-	// TODO: 11주차 로비 화면, 12주차 레벨업 선택 창·결과 화면, 13주차 랭킹 화면
+	// TODO: 12주차 레벨업 선택 창·결과 화면, 13주차 랭킹 화면
 
 	private final CardLayout cards = new CardLayout();
 	private final JPanel root = new JPanel(cards);
 	private final ConnectPanel connectPanel;
+	private final LobbyPanel lobbyPanel = new LobbyPanel();
 	private final GamePanel gamePanel = new GamePanel();
 
 	private volatile ServerConnection conn = null; // 접속 중이 아니면 null
 	private int myId = 0; // JOIN_OK로 받은 내 플레이어 ID
+	private volatile LobbyState lastLobby = new LobbyState(); // 마지막으로 받은 LOBBY (게임 화면의 색에 씀)
 
 	public static void main(String[] args) {
 		Assets.load(); // 그림은 시작할 때 한 번 읽는다
@@ -43,6 +46,7 @@ public class GameClient extends JFrame implements MessageListener {
 		super("네트워크프로그래밍 10조");
 		connectPanel = new ConnectPanel(this::connect);
 		root.add(connectPanel, SCREEN_CONNECT);
+		root.add(lobbyPanel, SCREEN_LOBBY);
 		root.add(gamePanel, SCREEN_GAME);
 		setContentPane(root);
 
@@ -89,13 +93,25 @@ public class GameClient extends JFrame implements MessageListener {
 	@Override
 	public void onMessage(String type, String data) {
 		switch (type) {
-		case Protocol.JOIN_OK:
+		case Protocol.JOIN_OK: { // 참가 승인 → 로비 화면으로
 			myId = Integer.parseInt(data.trim());
+			ServerConnection c = conn;
 			SwingUtilities.invokeLater(() -> {
 				setTitle("네트워크프로그래밍 10조 - 플레이어 " + myId);
-				// 10주차 임시: 로비 없이 상대가 들어오면 바로 START가 온다
-				connectPanel.setStatus("접속 완료 (플레이어 " + myId + "). 상대를 기다리는 중...");
+				lobbyPanel.start(c, myId);
+				cards.show(root, SCREEN_LOBBY);
 			});
+			break;
+		}
+		case Protocol.LOBBY: { // 로비 정보 → 다 만든 뒤 통째로 바꿔 끼우고 로비 화면 갱신
+			LobbyState ls = LobbyState.parse(data);
+			lastLobby = ls;
+			// 게임 중에 오는 LOBBY는 보관만 된다 (13주차 PARTNER_LEFT·GAMEOVER 때 로비로 돌아가는 처리 추가)
+			SwingUtilities.invokeLater(() -> lobbyPanel.update(ls));
+			break;
+		}
+		case Protocol.READY_FAIL:
+			SwingUtilities.invokeLater(() -> lobbyPanel.onReadyFail(data.trim()));
 			break;
 		case Protocol.JOIN_FAIL: {
 			String msg = data.equals(Protocol.FAIL_FULL) ? "이미 두 명이 접속해 있습니다" : "참가할 수 없습니다 (" + data + ")";
@@ -111,9 +127,10 @@ public class GameClient extends JFrame implements MessageListener {
 			int mapW = Integer.parseInt(v[0].trim());
 			int mapH = Integer.parseInt(v[1].trim());
 			ServerConnection c = conn;
+			LobbyState ls = lastLobby; // STATE에는 색이 없어서, 시작 직전 마지막 LOBBY의 색으로 그린다
 			SwingUtilities.invokeLater(() -> {
 				cards.show(root, SCREEN_GAME);
-				gamePanel.startGame(c, myId, mapW, mapH);
+				gamePanel.startGame(c, myId, mapW, mapH, ls);
 			});
 			break;
 		}
@@ -129,6 +146,7 @@ public class GameClient extends JFrame implements MessageListener {
 	@Override
 	public void onDisconnected() {
 		conn = null;
+		lastLobby = new LobbyState();
 		SwingUtilities.invokeLater(() -> {
 			gamePanel.stopGame();
 			cards.show(root, SCREEN_CONNECT);
