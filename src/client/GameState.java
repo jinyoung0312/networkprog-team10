@@ -18,8 +18,23 @@ public class GameState {
 	public int expNeed;
 	public int kills;
 
-	// P 항목: 플레이어
+	// P 항목: 플레이어, M 항목: 몬스터, W 항목: 무기 오브젝트
 	public final List<PlayerInfo> players = new ArrayList<>();
+	public final List<MonsterInfo> monsters = new ArrayList<>();
+	public final List<WeaponInfo> weapons = new ArrayList<>();
+
+	public static class MonsterInfo {
+		public int type; // 종류 번호 (Protocol.MONSTER_*)
+		public int x, y;
+		public boolean hit; // 최근에 맞았으면 true (12주차부터 오는 값. 없으면 false)
+	}
+
+	public static class WeaponInfo {
+		public int type; // 종류 번호 (Protocol.WEAPON_*)
+		public int x, y;
+		public int radius; // 서버가 충돌 판정에 쓰는 반지름. 그릴 때 지름 = 반지름×2
+		public int angle; // 방향(도). 소드 베기 등 (12주차부터 오는 값. 없으면 0)
+	}
 
 	public static class PlayerInfo {
 		public int id;
@@ -57,8 +72,23 @@ public class GameState {
 				p.down = v[7].equals(Protocol.DOWN);
 				p.revive = Integer.parseInt(v[8]);
 				s.players.add(p);
+			} else if (kind.equals(Protocol.ITEM_MONSTER) && v.length >= 4) {
+				MonsterInfo m = new MonsterInfo();
+				m.type = Integer.parseInt(v[1]);
+				m.x = Integer.parseInt(v[2]);
+				m.y = Integer.parseInt(v[3]);
+				m.hit = v.length >= 5 && v[4].equals("1"); // 피격 값은 12주차부터
+				s.monsters.add(m);
+			} else if (kind.equals(Protocol.ITEM_WEAPON) && v.length >= 5) {
+				WeaponInfo w = new WeaponInfo();
+				w.type = Integer.parseInt(v[1]);
+				w.x = Integer.parseInt(v[2]);
+				w.y = Integer.parseInt(v[3]);
+				w.radius = Integer.parseInt(v[4]);
+				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0; // 각도 값은 12주차부터
+				s.weapons.add(w);
 			}
-			// TODO: 11주차 M(몬스터), W(무기), 12주차 G(경험치 보석)
+			// TODO: 12주차 G(경험치 보석)
 		}
 		return s;
 	}

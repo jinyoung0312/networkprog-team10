@@ -18,24 +18,33 @@ import java.awt.image.BufferedImage;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
+import client.GameState.MonsterInfo;
 import client.GameState.PlayerInfo;
+import client.GameState.WeaponInfo;
 import client.net.ServerConnection;
 import common.Protocol;
 
 public class GamePanel extends JPanel {
 
-	// 화면에 그리는 크기 (충돌 판정과 무관)
-	// TODO: common에 크기 상수가 생기면 그 값으로 바꾼다
-	private static final int PLAYER_SIZE = 32;
+	// 화면에 그리는 크기. 서버 충돌 판정과 같은 common 상수를 써서 화면과 판정이 맞게 한다
+	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
+	private static final int HIT_FLASH_MS = 250; // 피격 효과 표시 시간
 	private static final int TILE = 64; // 바닥 격자/타일 크기
 
-	private static final Color[] PLAYER_COLORS = { new Color(90, 160, 255), new Color(255, 140, 90) }; // 1번, 2번
+	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
+	// (기본, 빠름, 튼튼함, 돌진)
+	private static final Color[] MONSTER_COLORS = { new Color(240, 160, 90), new Color(240, 210, 70), new Color(150, 40, 40),
+			new Color(120, 130, 150) };
 
 	private ServerConnection conn;
 	private int myId; // JOIN_OK로 받은 내 ID (카메라 기준)
 	private int mapW, mapH; // START로 받은 맵 크기
 
 	private volatile GameState state = null; // 가장 최근에 받은 STATE (수신 스레드가 통째로 바꿔 끼운다)
+	// 플레이어 ID별 마지막으로 체력이 줄어든 시각 (피격 효과용). 인덱스 = ID (1, 2)
+	private final long[] hitTime = new long[3];
+	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
+	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
 
 	// 지금 눌린 방향키
 	private boolean up, down, left, right;
@@ -69,11 +78,16 @@ public class GamePanel extends JPanel {
 	}
 
 	// START를 받았을 때 GameClient가 부른다
-	public void startGame(ServerConnection conn, int myId, int mapW, int mapH) {
+	// lobby: 시작 직전 마지막으로 받은 LOBBY. 플레이어 색은 이것으로 정한다 (게임 중에는 바뀌지 않음)
+	public void startGame(ServerConnection conn, int myId, int mapW, int mapH, LobbyState lobby) {
 		this.conn = conn;
 		this.myId = myId;
 		this.mapW = mapW;
 		this.mapH = mapH;
+		for (int id = 1; id < colorOf.length; id++) {
+			LobbyState.Entry e = lobby.find(id);
+			colorOf[id] = (e != null) ? e.color : (id == 2 ? Protocol.CHAR_2 : Protocol.CHAR_1);
+		}
 		state = null;
 		up = down = left = right = false;
 		lastDx = lastDy = 0;
@@ -88,8 +102,24 @@ public class GamePanel extends JPanel {
 	}
 
 	// 수신 스레드에서 부른다
+	// 서버는 피격 메시지를 따로 보내지 않으므로, 직전 STATE보다 체력이 줄었으면 맞은 것으로 본다
 	public void setState(GameState s) {
+		GameState old = state;
+		if (old != null) {
+			long now = System.currentTimeMillis();
+			for (PlayerInfo p : s.players) {
+				PlayerInfo before = old.findPlayer(p.id);
+				if (before != null && p.hp < before.hp && p.id > 0 && p.id < hitTime.length) {
+					hitTime[p.id] = now;
+				}
+			}
+		}
 		state = s;
+	}
+
+	// 이 플레이어가 방금 맞았는지 (피격 효과를 그릴지)
+	private boolean isHit(int id) {
+		return id > 0 && id < hitTime.length && System.currentTimeMillis() - hitTime[id] < HIT_FLASH_MS;
 	}
 
 	private void setKey(int code, boolean pressed) {
@@ -150,6 +180,16 @@ public class GamePanel extends JPanel {
 
 		drawMap(g, camX, camY);
 
+		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
+		for (WeaponInfo w : s.weapons) {
+			if (w.type == Protocol.WEAPON_AREA) {
+				drawWeapon(g, w, camX, camY);
+			}
+		}
+		for (MonsterInfo m : s.monsters) {
+			drawMonster(g, m, camX, camY);
+		}
+
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
 		for (PlayerInfo p : s.players) {
 			if (p.id != myId) {
@@ -159,8 +199,85 @@ public class GamePanel extends JPanel {
 		if (me != null) {
 			drawPlayer(g, me, camX, camY, true);
 		}
+		for (WeaponInfo w : s.weapons) {
+			if (w.type != Protocol.WEAPON_AREA) {
+				drawWeapon(g, w, camX, camY);
+			}
+		}
 
+		// 내가 맞았으면 화면 테두리를 잠깐 빨갛게
+		if (me != null && isHit(me.id)) {
+			g.setColor(new Color(255, 0, 0, 90));
+			g.setStroke(new BasicStroke(24));
+			g.drawRect(0, 0, getWidth(), getHeight());
+			g.setStroke(new BasicStroke(1));
+		}
 		drawHud(g, s, me);
+		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+			FontMetrics fm = g.getFontMetrics();
+			String text = "쓰러졌습니다";
+			int tx = (getWidth() - fm.stringWidth(text)) / 2;
+			int ty = getHeight() / 3;
+			g.setColor(new Color(0, 0, 0, 150));
+			g.fillRoundRect(tx - 16, ty - fm.getAscent() - 8, fm.stringWidth(text) + 32, fm.getHeight() + 12, 12, 12);
+			g.setColor(new Color(255, 120, 120));
+			g.drawString(text, tx, ty);
+		}
+	}
+
+	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
+	private boolean offScreen(int sx, int sy, int r) {
+		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
+	}
+
+	private void drawMonster(Graphics2D g, MonsterInfo m, int camX, int camY) {
+		int r = Protocol.monsterRadius(m.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
+		int sx = m.x - camX;
+		int sy = m.y - camY;
+		if (offScreen(sx, sy, r)) {
+			return;
+		}
+		BufferedImage img = Assets.monster(m.type);
+		if (img != null) {
+			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+			return;
+		}
+		Color c = (m.type >= 1 && m.type <= MONSTER_COLORS.length) ? MONSTER_COLORS[m.type - 1] : MONSTER_COLORS[0];
+		g.setColor(c);
+		g.fillOval(sx - r, sy - r, r * 2, r * 2);
+		g.setColor(c.darker());
+		g.drawOval(sx - r, sy - r, r * 2, r * 2);
+	}
+
+	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY) {
+		int r = w.radius; // 업그레이드로 바뀔 수 있어서 상수가 아니라 STATE의 값으로 그린다
+		int sx = w.x - camX;
+		int sy = w.y - camY;
+		if (offScreen(sx, sy, r)) {
+			return;
+		}
+		if (w.type == Protocol.WEAPON_AREA) { // 스파크: 그림 없이 노란 반투명 원
+			g.setColor(new Color(255, 230, 80, 55));
+			g.fillOval(sx - r, sy - r, r * 2, r * 2);
+			g.setColor(new Color(255, 230, 80, 150));
+			g.drawOval(sx - r, sy - r, r * 2, r * 2);
+			return;
+		}
+		if (w.type == Protocol.WEAPON_SLASH && Assets.weapon(w.type) == null) {
+			// 소드: 그림이 없으면 각도 쪽을 향한 반투명 흰 반원 (화면 y가 아래로 커서 각도 부호를 뒤집는다)
+			// TODO: 12주차 P1 - 그림을 각도만큼 돌려 그리고 0.2초 동안 점점 투명하게
+			g.setColor(new Color(255, 255, 255, 110));
+			g.fillArc(sx - r, sy - r, r * 2, r * 2, -w.angle - 90, 180);
+			return;
+		}
+		BufferedImage img = Assets.weapon(w.type);
+		if (img != null) {
+			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null); // TODO: 커터 회전(P2), 소드 각도(P1)
+			return;
+		}
+		g.setColor(w.type == Protocol.WEAPON_BOOMERANG ? new Color(200, 220, 235) : new Color(255, 245, 160));
+		g.fillOval(sx - r, sy - r, r * 2, r * 2);
 	}
 
 	// 맵 바닥과 경계
@@ -197,22 +314,41 @@ public class GamePanel extends JPanel {
 		int sy = p.y - camY;
 		int half = PLAYER_SIZE / 2;
 
-		// TODO: 11주차 로비에서 고른 캐릭터 코드로 바꾼다. 지금은 1번 = C1, 2번 = C2
-		BufferedImage img = Assets.player("C" + p.id);
-		if (img != null) {
+		String code = (p.id > 0 && p.id < colorOf.length) ? colorOf[p.id] : Protocol.CHAR_1; // 로비에서 고른 색
+		if (p.down) { // 쓰러진 동안은 무덤 그림 (그림이 없으면 회색 도형)
+			BufferedImage grave = Assets.grave();
+			if (grave != null) {
+				g.drawImage(grave, sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE, null);
+			} else {
+				g.setColor(new Color(150, 150, 155));
+				g.fillRoundRect(sx - 11, sy - 14, 22, 28, 18, 18);
+				g.setColor(new Color(90, 90, 95));
+				g.fillRect(sx - 1, sy - 8, 3, 13); // 십자 모양
+				g.fillRect(sx - 5, sy - 4, 11, 3);
+			}
+		}
+		BufferedImage img = p.down ? null : Assets.player(code);
+		if (p.down) {
+			// 무덤은 위에서 그렸다
+		} else if (img != null) {
 			if (p.faceLeft) { // 그림은 오른쪽을 보므로 왼쪽일 때 좌우 반전
 				g.drawImage(img, sx + half, sy - half, -PLAYER_SIZE, PLAYER_SIZE, null);
 			} else {
 				g.drawImage(img, sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE, null);
 			}
 		} else {
-			Color c = PLAYER_COLORS[(p.id - 1 + PLAYER_COLORS.length) % PLAYER_COLORS.length];
-			g.setColor(p.down ? Color.GRAY : c);
+			g.setColor(Codes.colorOf(code));
 			g.fillOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
+			g.setColor(new Color(255, 255, 255, 120)); // 검정 커비도 바닥과 구분되게 테두리
+			g.drawOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
 			// 보는 방향 표시 (눈)
 			int eyeX = p.faceLeft ? sx - 8 : sx + 4;
 			g.setColor(Color.WHITE);
 			g.fillOval(eyeX, sy - 6, 5, 7);
+		}
+		if (!p.down && isHit(p.id)) { // 방금 맞았으면 빨갛게 덧칠
+			g.setColor(new Color(255, 40, 40, 140));
+			g.fillOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
 		}
 		if (isMe) { // 내 캐릭터 표시
 			g.setColor(Color.WHITE);
@@ -223,6 +359,9 @@ public class GamePanel extends JPanel {
 
 		// 머리 위 이름과 체력 바
 		String name = isMe ? "나 (P" + p.id + ")" : "P" + p.id;
+		if (p.down) {
+			name += " - 쓰러짐";
+		}
 		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(Color.WHITE);
