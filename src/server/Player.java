@@ -3,6 +3,7 @@
 package server;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 
 import common.Protocol;
 
@@ -14,16 +15,34 @@ public class Player {
 	public static final int MAX_HP = 100; // 최대 체력
 	public static final double SPEED = 4.0; // 한 틱에 움직이는 거리(px). 30틱이면 초당 약 120px
 	public static final int HURT_COOLDOWN_TICKS = 15; // 맞은 뒤 다시 맞을 수 있을 때까지(약 0.5초). 몬스터가 여러 마리 붙어도 한 번씩만(가장 큰 피해로) 맞는다
+	public static final int PICKUP_RANGE = 40; // 보석 줍는 거리(px). 플레이어 중심에서 보석 중심까지
+
+	// 업그레이드 (docs/game-design.md 5장)
+	public static final int MAX_WEAPONS = 3; // 가질 수 있는 무기 수
+	public static final int MAXHP_PER_UPGRADE = 20; // U_MAXHP: 최대 체력 +20, 체력도 20 회복
+	public static final double SPEED_PER_UPGRADE = 0.10; // U_SPEED: 이동 속도 +10%
+	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
+	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
+	// 후보로 나올 수 있는 무기 업그레이드. 아직 만들지 않은 무기는 넣지 않는다 (커터·스파크·소드를 만들면 추가)
+	private static final String[] WEAPON_CODES = { Protocol.W_SHOT };
+	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
+	// TODO: 13주차 부활을 만들면 U_REVIVE(최대 2번) 추가
+	private static final String[] STAT_CODES = { Protocol.U_MAXHP, Protocol.U_SPEED, Protocol.U_POWER, Protocol.U_HASTE,
+			Protocol.U_MAGNET };
+	private static final int[] STAT_MAX = { 5, 3, 5, 5, 3 };
 
 	private final int id; // 플레이어 ID (1 또는 2)
 	private double x, y; // 맵 위치(px)
 	private volatile int dx = 0, dy = 0; // 이동 방향 (-1, 0, 1)
+	private int maxHp = MAX_HP; // 최대 체력 (U_MAXHP로 늘어남)
 	private int hp = MAX_HP;
 	private String dir = Protocol.DIR_RIGHT; // 보는 방향 (그림 좌우 반전용)
 	private String state = Protocol.ALIVE; // 생존/쓰러짐
 	private int revive = 0; // 부활 진행도 0~100 (13주차 부활에서 사용)
 	private final ArrayList<Weapon> weapons = new ArrayList<>(); // 가진 무기 (게임 루프 스레드에서만 쓴다)
 	private int hurtTimer = 0; // 다시 맞을 수 있을 때까지 남은 틱
+	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
+	private final HashMap<String, Integer> upgradeCount = new HashMap<>(); // 업그레이드 코드별로 고른 횟수
 
 	public Player(int id, double x, double y) {
 		this.id = id;
@@ -46,6 +65,88 @@ public class Player {
 
 	public double getY() {
 		return y;
+	}
+
+	public int getPickupRange() {
+		return pickupRange;
+	}
+
+	// 업그레이드 코드를 고른 횟수
+	private int countOf(String code) {
+		return upgradeCount.getOrDefault(code, 0);
+	}
+
+	// 가진 무기 중 이 종류. 없으면 null
+	private Weapon findWeapon(int type) {
+		for (Weapon w : weapons) {
+			if (w.getType() == type) {
+				return w;
+			}
+		}
+		return null;
+	}
+
+	// 레벨업 후보로 나올 수 있는 업그레이드 (최대에 도달한 것은 뺀다. U_HEAL은 넣지 않는다)
+	public ArrayList<String> availableUpgrades() {
+		ArrayList<String> list = new ArrayList<>();
+		for (String code : WEAPON_CODES) {
+			Weapon w = findWeapon(Weapon.typeOf(code));
+			if (w != null ? !w.isMaxLevel() : weapons.size() < MAX_WEAPONS) { // 있으면 레벨 +1, 없으면 무기가 3개 미만일 때만 얻는다
+				list.add(code);
+			}
+		}
+		for (int i = 0; i < STAT_CODES.length; i++) {
+			if (countOf(STAT_CODES[i]) < STAT_MAX[i]) {
+				list.add(STAT_CODES[i]);
+			}
+		}
+		return list;
+	}
+
+	// 고른 업그레이드를 적용한다 (게임 루프 스레드에서만 부른다)
+	// 쓰러져 있으면 체력 회복은 하지 않는다 (최대 체력 증가 등은 적용)
+	public void applyUpgrade(String code) {
+		switch (code) {
+		case Protocol.W_SHOT:
+		case Protocol.W_BOOMERANG:
+		case Protocol.W_AREA:
+		case Protocol.W_SLASH: {
+			int type = Weapon.typeOf(code);
+			Weapon w = findWeapon(type);
+			if (w == null) {
+				weapons.add(new Weapon(type)); // 없으면 레벨 1로 얻는다
+			} else {
+				w.levelUp();
+			}
+			break;
+		}
+		case Protocol.U_MAXHP:
+			maxHp += MAXHP_PER_UPGRADE;
+			if (isAlive()) {
+				hp += MAXHP_PER_UPGRADE;
+			}
+			break;
+		case Protocol.U_MAGNET:
+			pickupRange += MAGNET_PER_UPGRADE;
+			break;
+		case Protocol.U_HEAL:
+			if (isAlive()) {
+				hp = Math.min(maxHp, hp + HEAL_AMOUNT);
+			}
+			break;
+		case Protocol.U_SPEED: // 이동할 때 횟수로 계산한다
+		case Protocol.U_POWER: // 아래에서 무기에 반영한다
+		case Protocol.U_HASTE:
+		case Protocol.U_REVIVE: // TODO: 13주차 부활 시간에 반영
+			break;
+		default:
+			System.out.println("알 수 없는 업그레이드 무시: " + code);
+			return;
+		}
+		upgradeCount.merge(code, 1, Integer::sum);
+		for (Weapon w : weapons) { // 새로 얻은 무기에도 공격력·공격 속도 보너스를 넣는다
+			w.setBonus(countOf(Protocol.U_POWER), countOf(Protocol.U_HASTE));
+		}
 	}
 
 	// 몬스터는 살아 있는 플레이어만 쫓는다
@@ -92,7 +193,8 @@ public class Player {
 		if (mx == 0 && my == 0) {
 			return;
 		}
-		double step = (mx != 0 && my != 0) ? SPEED / Math.sqrt(2) : SPEED; // 대각선도 같은 속도로
+		double speed = SPEED * (1 + SPEED_PER_UPGRADE * countOf(Protocol.U_SPEED));
+		double step = (mx != 0 && my != 0) ? speed / Math.sqrt(2) : speed; // 대각선도 같은 속도로
 		x = clamp(x + mx * step, RADIUS, mapW - RADIUS); // 맵 밖으로 나가지 않게 한다
 		y = clamp(y + my * step, RADIUS, mapH - RADIUS);
 		if (mx < 0) {
@@ -109,7 +211,7 @@ public class Player {
 	// STATE의 P 항목: P,ID,x,y,체력,최대체력,방향,상태,부활진행
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		return Protocol.ITEM_PLAYER + v + id + v + Math.round(x) + v + Math.round(y) + v + hp + v + MAX_HP + v + dir
+		return Protocol.ITEM_PLAYER + v + id + v + Math.round(x) + v + Math.round(y) + v + hp + v + maxHp + v + dir
 				+ v + state + v + revive;
 	}
 }

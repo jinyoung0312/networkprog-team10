@@ -118,6 +118,18 @@ public class GameServer {
 		}
 	}
 
+	// 이 플레이어 ID의 플레이어에게만 메시지 전송 (게임 루프의 LEVELUP 전송 등에서 사용)
+	public void writeToPlayer(int playerId, String msg) {
+		UserService[] users = UserVec.toArray(new UserService[0]);
+		for (UserService u : users) {
+			if (u.getPlayerId() == playerId) {
+				u.WriteOne(msg);
+				return;
+			}
+		}
+		System.out.println("보낼 플레이어가 없음: ID " + playerId);
+	}
+
 	// 플레이어 1명당 생성되는 스레드
 	// run()의 readLine()에서 대기하다가 한 줄(메시지 1개)이 들어오면 처리한다
 	class UserService extends Thread {
@@ -220,6 +232,15 @@ public class GameServer {
 							g.onInput(getPlayerId(), data);
 						} else {
 							System.out.println("게임 중이 아니라 INPUT 무시");
+						}
+						break;
+					}
+					case Protocol.SELECT: { // 레벨업 후보 선택 → 게임 로직 (번호만 저장, 적용은 게임 루프가 한다)
+						GameLoop g = game;
+						if (g != null && g.isRunning()) {
+							g.onSelect(getPlayerId(), data);
+						} else {
+							System.out.println("게임 중이 아니라 SELECT 무시");
 						}
 						break;
 					}

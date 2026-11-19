@@ -11,6 +11,7 @@ public class Monster {
 	private final int radius; // 충돌용 반지름(px). 클라이언트도 같은 값으로 그린다
 	private final double speed; // 한 틱에 움직이는 거리(px)
 	private final int damage; // 플레이어에게 닿았을 때 주는 피해
+	private final int exp; // 죽을 때 떨어뜨리는 보석의 경험치
 	private int hp; // 체력. 0이 되면 죽는다
 	private double x, y; // 맵 위치(px)
 
@@ -22,6 +23,19 @@ public class Monster {
 		speed = speedOf(type);
 		hp = maxHpOf(type);
 		damage = damageOf(type);
+		exp = expOf(type);
+	}
+
+	// 종류별 경험치 (docs/game-design.md 2-1)
+	private static int expOf(int type) {
+		switch (type) {
+		case Protocol.MONSTER_TANK:
+			return 3;
+		case Protocol.MONSTER_DASH:
+			return 2;
+		default: // 기본, 빠름
+			return 1;
+		}
 	}
 
 	// 종류별 닿았을 때 피해
@@ -78,6 +92,10 @@ public class Monster {
 
 	public int getDamage() {
 		return damage;
+	}
+
+	public int getExp() {
+		return exp;
 	}
 
 	// 무기에 맞았을 때. 체력이 0 이하가 되면 true (죽음)

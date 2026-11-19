@@ -2,9 +2,12 @@
 
 package server;
 
+import java.util.ArrayList;
+
 import common.Protocol;
 
 // 쏜 방향으로 곧게 날아가다 수명이 다하거나 맵 밖으로 나가면 사라진다
+// 관통(pierce)이 2 이상이면 그 수만큼 다른 몬스터를 맞힌 뒤 사라진다
 // 게임 루프 스레드에서만 만들고 바꾼다
 public class Projectile {
 
@@ -15,8 +18,11 @@ public class Projectile {
 	private final int radius; // 충돌용 반지름(px). 클라이언트도 이 값으로 그린다
 	private final int damage; // 몬스터를 맞힐 때 주는 피해
 	private int life; // 남은 틱
+	private int pierceLeft; // 앞으로 더 맞힐 수 있는 몬스터 수. 0이 되면 사라진다
+	private final ArrayList<Monster> hit = new ArrayList<>(); // 이미 맞힌 몬스터 (관통할 때 같은 몬스터를 또 맞히지 않게)
 
-	public Projectile(int type, int ownerId, double x, double y, double vx, double vy, int radius, int damage, int life) {
+	public Projectile(int type, int ownerId, double x, double y, double vx, double vy, int radius, int damage, int life,
+			int pierce) {
 		this.type = type;
 		this.ownerId = ownerId;
 		this.x = x;
@@ -26,6 +32,19 @@ public class Projectile {
 		this.radius = radius;
 		this.damage = damage;
 		this.life = life;
+		this.pierceLeft = pierce;
+	}
+
+	// 아직 이 몬스터를 맞히지 않았으면 true
+	public boolean canHit(Monster m) {
+		return !hit.contains(m);
+	}
+
+	// 몬스터를 맞혔을 때. 더 맞힐 수 없으면 true (투사체를 없앤다)
+	public boolean onHit(Monster m) {
+		hit.add(m);
+		pierceLeft--;
+		return pierceLeft <= 0;
 	}
 
 	public double getX() {
