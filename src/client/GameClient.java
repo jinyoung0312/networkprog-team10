@@ -18,13 +18,15 @@ import common.Protocol;
 
 public class GameClient extends JFrame implements MessageListener {
 
+	// 창 안쪽(화면) 크기. 배경 그림(1440×966)과 가로세로 비율을 맞췄다
 	private static final int WIDTH = 960;
-	private static final int HEIGHT = 640;
+	private static final int HEIGHT = 644;
 
 	// 화면 이름 (CardLayout)
 	private static final String SCREEN_CONNECT = "connect";
 	private static final String SCREEN_LOBBY = "lobby";
 	private static final String SCREEN_GAME = "game";
+	private static final String SCREEN_RANKING = "ranking";
 	// TODO: 12주차 레벨업 선택 창·결과 화면, 13주차 랭킹 화면
 
 	private final CardLayout cards = new CardLayout();
@@ -32,6 +34,7 @@ public class GameClient extends JFrame implements MessageListener {
 	private final ConnectPanel connectPanel;
 	private final LobbyPanel lobbyPanel = new LobbyPanel();
 	private final GamePanel gamePanel = new GamePanel();
+	private final RankingPanel rankingPanel = new RankingPanel();
 
 	private volatile ServerConnection conn = null; // 접속 중이 아니면 null
 	private int myId = 0; // JOIN_OK로 받은 내 플레이어 ID
@@ -44,13 +47,16 @@ public class GameClient extends JFrame implements MessageListener {
 
 	public GameClient() {
 		super("네트워크프로그래밍 10조");
-		connectPanel = new ConnectPanel(this::connect);
+		connectPanel = new ConnectPanel(this::connect, () -> showRanking(SCREEN_CONNECT), this::dispose);
+		lobbyPanel.setOnRanking(() -> showRanking(SCREEN_LOBBY));
 		root.add(connectPanel, SCREEN_CONNECT);
 		root.add(lobbyPanel, SCREEN_LOBBY);
 		root.add(gamePanel, SCREEN_GAME);
+		root.add(rankingPanel, SCREEN_RANKING);
 		setContentPane(root);
 
-		setSize(WIDTH, HEIGHT);
+		root.setPreferredSize(new java.awt.Dimension(WIDTH, HEIGHT));
+		pack(); // 창 테두리를 뺀 안쪽이 WIDTH×HEIGHT가 되게
 		setLocationByPlatform(true); // 두 개를 띄워도 겹치지 않게
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 		addWindowListener(new WindowAdapter() {
@@ -69,7 +75,15 @@ public class GameClient extends JFrame implements MessageListener {
 		});
 	}
 
-	// 접속 화면에서 게임 시작을 눌렀을 때
+	// 랭킹 화면 보여 주기. back: 뒤로 버튼을 누르면 돌아갈 화면 (타이틀 또는 로비)
+	// TODO: 13주차 RANK_REQ를 보내고 RANK를 받아 rankingPanel.setRanks()로 채우기 (타이틀에서 볼 때 방법은 팀원과 정하기)
+	private void showRanking(String back) {
+		rankingPanel.setMessage("아직 기록이 없어요", "랭킹은 13주차에 서버와 연결돼요");
+		rankingPanel.setOnBack(() -> cards.show(root, back));
+		cards.show(root, SCREEN_RANKING);
+	}
+
+	// 접속 화면에서 플레이(또는 접속)를 눌렀을 때
 	// 접속은 시간이 걸릴 수 있어서 화면이 멈추지 않도록 별도 스레드에서 한다
 	private void connect(String host) {
 		new Thread(() -> {
