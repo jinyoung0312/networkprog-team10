@@ -22,6 +22,7 @@ public class GameState {
 	public final List<PlayerInfo> players = new ArrayList<>();
 	public final List<MonsterInfo> monsters = new ArrayList<>();
 	public final List<WeaponInfo> weapons = new ArrayList<>();
+	public final List<int[]> gems = new ArrayList<>(); // G 항목: 경험치 보석 위치 {x, y}
 
 	public static class MonsterInfo {
 		public int type; // 종류 번호 (Protocol.MONSTER_*)
@@ -45,8 +46,8 @@ public class GameState {
 		public int revive; // 부활 진행도 0~100
 	}
 
-	// STATE의 데이터 부분을 파싱한다. 예: "T,583,1,0,100,0;P,1,1020,980,85,100,R,A,0;P,2,…"
-	// 모르는 항목(M, W, G 등 아직 안 만든 것)은 건너뛴다
+	// STATE의 데이터 부분을 파싱한다. 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
+	// 모르는 항목(P3의 B 등 아직 안 만든 것)은 건너뛴다
 	public static GameState parse(String data) {
 		GameState s = new GameState();
 		for (String item : data.split(Protocol.SEP_ITEM)) {
@@ -87,8 +88,9 @@ public class GameState {
 				w.radius = Integer.parseInt(v[4]);
 				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0; // 각도 값은 12주차부터
 				s.weapons.add(w);
+			} else if (kind.equals(Protocol.ITEM_GEM) && v.length >= 3) {
+				s.gems.add(new int[] { Integer.parseInt(v[1]), Integer.parseInt(v[2]) });
 			}
-			// TODO: 12주차 G(경험치 보석)
 		}
 		return s;
 	}

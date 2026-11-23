@@ -148,6 +148,18 @@ public class GameClient extends JFrame implements MessageListener {
 			});
 			break;
 		}
+		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3 → 레벨업 선택 창
+			String[] v = data.split(Protocol.SEP_VALUE);
+			if (v.length >= 4) {
+				int level = Integer.parseInt(v[0].trim());
+				String[] cands = { v[1].trim(), v[2].trim(), v[3].trim() };
+				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands));
+			}
+			break;
+		}
+		case Protocol.RESUME: // 두 명 모두 골랐음 → 창 닫기
+			SwingUtilities.invokeLater(gamePanel::hideLevelUp);
+			break;
 		case Protocol.STATE:
 			gamePanel.setState(GameState.parse(data)); // 다 만든 뒤 통째로 바꿔 끼운다
 			break;
