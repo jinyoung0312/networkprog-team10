@@ -164,7 +164,19 @@ public class LobbyManager {
 		return (s != null) ? s.weapon : Protocol.WEAPON_SHOT;
 	}
 
-	// TODO: 12주차 GAMEOVER 후 로비로 돌아올 때 두 명의 준비를 0으로 되돌리고 LOBBY를 보내는 메서드 (게임 쪽과 이름 정하기)
+	// 게임 쪽이 GAMEOVER를 보낸 다음 부른다: 두 명의 준비를 0으로 되돌리고 모두에게 LOBBY
+	// (게임 중에 한 명이 나간 경우는 onLeave가 준비 해제와 LOBBY를 처리한다)
+	public void onGameEnd() {
+		String lobbyMsg;
+		synchronized (this) {
+			for (Slot s : slots) {
+				s.ready = false;
+			}
+			lobbyMsg = makeLobby();
+			System.out.println("게임 종료: 로비로 돌아감. 참가자 수 " + slots.size());
+		}
+		server.WriteAll(lobbyMsg); // 보내는 일은 잠금 밖에서 (onReady와 같은 이유)
+	}
 
 	// ----- 아래는 synchronized 안에서만 부른다 -----
 

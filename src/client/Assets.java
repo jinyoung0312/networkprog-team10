@@ -26,6 +26,9 @@ public class Assets {
 		loadOne("player_C4.png");
 		loadOne("grave.png");
 		loadOne("background.png");
+		loadOne("title_bg.png"); // 화면 배경 (접속·메인, 로비, 랭킹)
+		loadOne("lobby_bg.png");
+		loadOne("ranking_bg.png");
 		loadOne("monster_1.png");
 		loadOne("monster_2.png");
 		loadOne("monster_3.png");
@@ -70,6 +73,19 @@ public class Assets {
 	// 쓰러진 플레이어 자리에 그리는 무덤 (두 플레이어 같이 씀. 없으면 null)
 	public static BufferedImage grave() {
 		return images.get("grave.png");
+	}
+
+	// 화면 배경 그림 (없으면 null. 그 화면은 그라데이션과 직접 그린 버튼으로 대신한다)
+	public static BufferedImage titleBg() {
+		return images.get("title_bg.png");
+	}
+
+	public static BufferedImage lobbyBg() {
+		return images.get("lobby_bg.png");
+	}
+
+	public static BufferedImage rankingBg() {
+		return images.get("ranking_bg.png");
 	}
 
 	// 맵 바닥 타일 (없으면 null)

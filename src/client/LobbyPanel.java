@@ -1,181 +1,141 @@
-// LobbyPanel.java (로비 화면: 닉네임, 색, 시작 무기, 참가자 목록, 준비·랭킹 버튼)
+// LobbyPanel.java (로비 화면: 카드 두 장에 플레이어 1·2의 닉네임, 색, 능력(시작 무기), 준비 상태)
 
 package client;
 
 import java.awt.BasicStroke;
-import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
+import java.awt.Cursor;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.Icon;
 import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import client.LobbyState.Entry;
 import client.net.ServerConnection;
 import common.Protocol;
 
+// 배경 그림(lobby_bg.png)의 왼쪽 카드는 플레이어 1, 오른쪽 카드는 플레이어 2다
+// 내 카드에서는 닉네임·색·능력을 고를 수 있고, 상대 카드는 상대가 고른 것을 보여 주기만 한다
+//
 // 화면에 보이는 선택 값은 항상 서버가 보낸 마지막 LOBBY를 기준으로 다시 그린다 (서버 권한 방식)
 // 버튼을 누르면 READY만 보내고, 서버가 저장한 뒤 보내 주는 LOBBY로 화면이 바뀐다
 // 모든 메서드는 Swing 화면 스레드(EDT)에서 불린다
-public class LobbyPanel extends JPanel {
+public class LobbyPanel extends BackgroundPanel {
 
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,
 			Protocol.WEAPON_SLASH };
 
-	private static final Color BG = new Color(30, 32, 40);
-	private static final Color CARD = new Color(44, 47, 58);
-	private static final Color SELECTED = new Color(255, 200, 90);
+	// 카드 안쪽 (lobby_bg.png 1440×966 기준): 왼쪽 = 플레이어 1, 오른쪽 = 플레이어 2
+	private static final int[] CARD_X = { 265, 779 };
+	private static final int CARD_W = 398, CARD_Y1 = 215, CARD_Y2 = 752;
+
+	private static final Color INK = new Color(70, 50, 60); // 카드 위 글자색
+	private static final Color GOLD = new Color(230, 160, 40);
 
 	private ServerConnection conn;
 	private int myId;
 	private LobbyState lobby = new LobbyState(); // 마지막으로 받은 LOBBY
 	private String error = null; // READY_FAIL 안내 문구 (다음에 버튼을 누를 때까지 보여 준다)
 
-	private final JTextField nameField = new JTextField(10);
-	private final JButton[] colorButtons = new JButton[COLORS.length];
-	private final JButton[] weaponButtons = new JButton[WEAPONS.length];
-	private final JLabel[] slotLabels = { new JLabel(), new JLabel() }; // 참가자 1번, 2번
-	private final JButton readyButton = new JButton("준비");
-	private final JButton rankButton = new JButton("랭킹");
-	private final JLabel statusLabel = new JLabel(" ", SwingConstants.CENTER);
-	private final JLabel titleLabel = new JLabel("로비", SwingConstants.CENTER);
+	private final JTextField nameField = new JTextField();
+	private final Choice[][] colorButtons = new Choice[2][COLORS.length];
+	private final Choice[][] weaponButtons = new Choice[2][WEAPONS.length];
+	private final MenuButton readyButton = new MenuButton("준비", new Color(250, 175, 200), false);
+	private final MenuButton rankButton = new MenuButton("랭킹", new Color(255, 225, 120), false);
 
 	public LobbyPanel() {
-		setLayout(new BorderLayout(0, 12));
-		setBackground(BG);
-		setBorder(BorderFactory.createEmptyBorder(20, 30, 20, 30));
+		super(Assets.lobbyBg(), new Color(70, 60, 150), new Color(140, 200, 140));
 
-		titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 26));
-		titleLabel.setForeground(Color.WHITE);
-		add(titleLabel, BorderLayout.NORTH);
-
-		JPanel center = new JPanel(new GridLayout(1, 2, 20, 0));
-		center.setOpaque(false);
-		center.add(makeSettingsCard());
-		center.add(makePlayersCard());
-		add(center, BorderLayout.CENTER);
-
-		add(makeBottom(), BorderLayout.SOUTH);
-	}
-
-	// ----- 화면 구성 -----
-
-	private JPanel makeSettingsCard() {
-		JPanel card = card("내 설정");
-
-		card.add(label("닉네임 (1~8자, 한글·영문·숫자)"));
-		nameField.setMaximumSize(new Dimension(260, 32));
-		nameField.setAlignmentX(Component.LEFT_ALIGNMENT);
-		nameField.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
-		card.add(nameField);
-		card.add(Box.createVerticalStrut(14));
-
-		card.add(label("커비 색"));
-		JPanel colorRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-		colorRow.setOpaque(false);
-		colorRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-		for (int i = 0; i < COLORS.length; i++) {
-			String code = COLORS[i];
-			JButton b = new JButton(Codes.colorName(code), new Swatch(Codes.colorOf(code)));
-			b.setFocusPainted(false);
-			b.addActionListener(e -> chooseColor(code));
-			colorButtons[i] = b;
-			colorRow.add(b);
-		}
-		colorRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, colorRow.getPreferredSize().height)); // 세로로 늘어나지 않게
-		card.add(colorRow);
-		card.add(Box.createVerticalStrut(14));
-
-		card.add(label("시작 무기"));
-		JPanel weaponGrid = new JPanel(new GridLayout(2, 2, 6, 6));
-		weaponGrid.setOpaque(false);
-		weaponGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-		weaponGrid.setMaximumSize(new Dimension(420, 110));
-		for (int i = 0; i < WEAPONS.length; i++) {
-			int w = WEAPONS[i];
-			JButton b = new JButton("<html><b>" + Codes.weaponName(w) + "</b><br><small>" + Codes.weaponDesc(w)
-					+ "</small></html>");
-			b.setFocusPainted(false);
-			b.addActionListener(e -> chooseWeapon(w));
-			weaponButtons[i] = b;
-			weaponGrid.add(b);
-		}
-		card.add(weaponGrid);
-		card.add(Box.createVerticalGlue());
-		return card;
-	}
-
-	private JPanel makePlayersCard() {
-		JPanel card = card("참가자");
-		for (JLabel l : slotLabels) {
-			l.setForeground(Color.WHITE);
-			l.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
-			l.setAlignmentX(Component.LEFT_ALIGNMENT);
-			l.setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
-			card.add(l);
-		}
-		card.add(Box.createVerticalGlue());
-		return card;
-	}
-
-	private JPanel makeBottom() {
-		JPanel bottom = new JPanel(new BorderLayout(0, 8));
-		bottom.setOpaque(false);
-		statusLabel.setForeground(new Color(255, 200, 120));
-		statusLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-		bottom.add(statusLabel, BorderLayout.NORTH);
-
-		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
-		buttons.setOpaque(false);
-		readyButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
-		readyButton.setPreferredSize(new Dimension(180, 44));
-		readyButton.addActionListener(e -> toggleReady());
-		rankButton.setPreferredSize(new Dimension(110, 44));
-		rankButton.setEnabled(false); // TODO: 13주차 랭킹 (RANK_REQ)
-		rankButton.setToolTipText("13주차에 추가 예정");
-		buttons.add(readyButton);
-		buttons.add(rankButton);
-		bottom.add(buttons, BorderLayout.CENTER);
+		nameField.setBackground(Color.WHITE);
+		nameField.setForeground(INK);
+		nameField.setCaretColor(INK);
+		nameField.setHorizontalAlignment(JTextField.CENTER);
+		nameField.setBorder(BorderFactory.createLineBorder(GOLD, 2));
 		nameField.addActionListener(e -> toggleReady()); // 닉네임 입력 후 엔터 = 준비
-		return bottom;
+		add(nameField);
+
+		for (int card = 0; card < 2; card++) {
+			final int cardIdx = card;
+			for (int i = 0; i < COLORS.length; i++) {
+				String code = COLORS[i];
+				Choice b = new Choice(Codes.colorName(code), Codes.colorOf(code));
+				b.addActionListener(e -> {
+					if (cardIdx == myCard() && !b.blocked) {
+						chooseColor(code);
+					}
+				});
+				colorButtons[card][i] = b;
+				add(b);
+			}
+			for (int i = 0; i < WEAPONS.length; i++) {
+				int w = WEAPONS[i];
+				Choice b = new Choice(Codes.weaponName(w), null);
+				b.setToolTipText(Codes.weaponDesc(w));
+				b.addActionListener(e -> {
+					if (cardIdx == myCard()) {
+						chooseWeapon(w);
+					}
+				});
+				weaponButtons[card][i] = b;
+				add(b);
+			}
+		}
+
+		readyButton.addActionListener(e -> toggleReady());
+		add(readyButton);
+		add(rankButton);
 	}
 
-	private JPanel card(String title) {
-		JPanel card = new JPanel();
-		card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-		card.setBackground(CARD);
-		card.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
-		JLabel t = new JLabel(title);
-		t.setForeground(Color.WHITE);
-		t.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 17));
-		t.setAlignmentX(Component.LEFT_ALIGNMENT);
-		card.add(t);
-		card.add(Box.createVerticalStrut(10));
-		return card;
+	// 로비의 랭킹 버튼을 눌렀을 때 할 일 (GameClient가 정한다)
+	public void setOnRanking(Runnable r) {
+		rankButton.addActionListener(e -> r.run());
 	}
 
-	private JLabel label(String text) {
-		JLabel l = new JLabel(text);
-		l.setForeground(Color.LIGHT_GRAY);
-		l.setAlignmentX(Component.LEFT_ALIGNMENT);
-		l.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
-		return l;
+	// 내 카드 번호 (0 = 왼쪽, 1 = 오른쪽)
+	private int myCard() {
+		return myId == 2 ? 1 : 0;
+	}
+
+	// ----- 부품 위치 (그림 좌표) -----
+
+	@Override
+	public void doLayout() {
+		double s = scale();
+		Font small = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(11, (int) Math.round(19 * s)));
+		for (int card = 0; card < 2; card++) {
+			int x = CARD_X[card];
+			// 색 4개: 한 줄
+			int gap = 8, bw = (CARD_W - 40 - gap * 3) / 4;
+			for (int i = 0; i < COLORS.length; i++) {
+				int bx = x + 20 + i * (bw + gap);
+				colorButtons[card][i].setBounds(area(bx, 478, bx + bw, 520));
+				colorButtons[card][i].setFont(small);
+			}
+			// 능력 4개: 2×2
+			int ww = (CARD_W - 40 - gap) / 2;
+			for (int i = 0; i < WEAPONS.length; i++) {
+				int bx = x + 20 + (i % 2) * (ww + gap);
+				int by = 560 + (i / 2) * (46 + gap);
+				weaponButtons[card][i].setBounds(area(bx, by, bx + ww, by + 46));
+				weaponButtons[card][i].setFont(small);
+			}
+		}
+		int mx = CARD_X[myCard()];
+		nameField.setBounds(area(mx + 50, 402, mx + CARD_W - 50, 446));
+		nameField.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
+		readyButton.setBounds(area(560, 846, 880, 914));
+		readyButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(14, (int) Math.round(30 * s))));
+		rankButton.setBounds(area(900, 853, 1040, 907));
+		rankButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
 	}
 
 	// ----- GameClient가 부르는 메서드 -----
@@ -185,9 +145,9 @@ public class LobbyPanel extends JPanel {
 		this.conn = conn;
 		this.myId = myId;
 		this.lobby = new LobbyState();
-		titleLabel.setText("로비 (나: 플레이어 " + myId + ")");
 		nameField.setText("");
 		error = null;
+		revalidate(); // 내 카드 위치가 바뀌었을 수 있으므로 부품 위치를 다시 잡는다
 		refresh();
 		SwingUtilities.invokeLater(nameField::requestFocusInWindow); // 로비 화면이 보인 뒤에 닉네임 칸으로 커서
 	}
@@ -207,23 +167,20 @@ public class LobbyPanel extends JPanel {
 		switch (reason) {
 		case Protocol.FAIL_COLOR_TAKEN:
 			error = "상대가 이미 고른 색입니다";
-			refresh(); // 마지막 LOBBY의 내 값(색·무기·준비)으로 되돌린다
 			break;
 		case Protocol.FAIL_DUPLICATE:
 			error = "상대와 같은 닉네임입니다. 다른 닉네임을 입력하세요";
-			refresh(); // 서버가 저장하지 않았으므로 준비 해제 상태 그대로
-			nameField.requestFocusInWindow();
-			nameField.selectAll();
 			break;
 		case Protocol.FAIL_BAD_NAME:
 			error = "닉네임은 1~8자의 한글·영문·숫자만 쓸 수 있습니다";
-			refresh();
-			nameField.requestFocusInWindow();
-			nameField.selectAll();
 			break;
 		default:
 			error = "준비할 수 없습니다 (" + reason + ")";
-			refresh();
+		}
+		refresh(); // 서버가 저장하지 않았으므로 마지막 LOBBY의 내 값으로 다시 그림 = 되돌리기
+		if (!reason.equals(Protocol.FAIL_COLOR_TAKEN)) {
+			nameField.requestFocusInWindow();
+			nameField.selectAll();
 		}
 	}
 
@@ -265,87 +222,220 @@ public class LobbyPanel extends JPanel {
 		conn.send(Protocol.READY, nameField.getText().trim() + v + color + v + weapon + v + (ready ? 1 : 0));
 	}
 
-	// ----- 마지막 LOBBY 기준으로 화면 표시 갱신 -----
+	// ----- 마지막 LOBBY 기준으로 부품 상태 갱신 -----
 
 	private void refresh() {
 		Entry me = lobby.find(myId);
 		Entry other = lobby.other(myId);
-
-		for (int i = 0; i < COLORS.length; i++) {
-			JButton b = colorButtons[i];
-			boolean takenByOther = other != null && COLORS[i].equals(other.color);
-			boolean mine = me != null && COLORS[i].equals(me.color);
-			b.setEnabled(me != null && !takenByOther); // 상대가 고른 색은 고를 수 없다
-			b.setText(Codes.colorName(COLORS[i]) + (takenByOther ? " (상대)" : ""));
-			b.setBorder(mine ? BorderFactory.createLineBorder(SELECTED, 3) : BorderFactory.createEmptyBorder(3, 3, 3, 3));
+		for (int card = 0; card < 2; card++) {
+			Entry e = lobby.find(card + 1);
+			boolean mine = card == myCard();
+			for (int i = 0; i < COLORS.length; i++) {
+				Choice b = colorButtons[card][i];
+				b.setVisible(e != null);
+				b.selected = e != null && COLORS[i].equals(e.color);
+				b.blocked = mine && other != null && COLORS[i].equals(other.color); // 상대가 고른 색은 못 고름
+				b.readonly = !mine;
+			}
+			for (int i = 0; i < WEAPONS.length; i++) {
+				Choice b = weaponButtons[card][i];
+				b.setVisible(e != null);
+				b.selected = e != null && WEAPONS[i] == e.weapon;
+				b.blocked = false;
+				b.readonly = !mine;
+			}
 		}
-		for (int i = 0; i < WEAPONS.length; i++) {
-			JButton b = weaponButtons[i];
-			boolean mine = me != null && WEAPONS[i] == me.weapon;
-			b.setEnabled(me != null);
-			b.setBorder(mine ? BorderFactory.createLineBorder(SELECTED, 3) : BorderFactory.createEmptyBorder(3, 3, 3, 3));
-		}
-
 		boolean ready = me != null && me.ready;
+		nameField.setVisible(me != null);
 		nameField.setEditable(!ready); // 준비 1인 동안 닉네임 입력칸을 잠근다
+		nameField.setBackground(ready ? new Color(245, 240, 225) : Color.WHITE);
 		readyButton.setText(ready ? "준비 해제" : "준비");
 		readyButton.setEnabled(me != null);
+		repaint();
+	}
 
-		for (int id = 1; id <= 2; id++) {
-			slotLabels[id - 1].setText(slotText(lobby.find(id), id));
+	// ----- 그리기: 제목, 카드 안의 글자와 캐릭터, 안내 문구 -----
+
+	@Override
+	protected void paintComponent(Graphics g0) {
+		super.paintComponent(g0);
+		Graphics2D g = (Graphics2D) g0;
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		double s = scale();
+
+		// 제목
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(54 * s)));
+		String title = "로비";
+		Rectangle tr = area(0, 80, IMG_W, 150);
+		outlined(g, title, (getWidth() - g.getFontMetrics().stringWidth(title)) / 2, tr.y + tr.height,
+				Color.WHITE, new Color(60, 40, 110));
+
+		for (int card = 0; card < 2; card++) {
+			drawCard(g, card, lobby.find(card + 1), s);
 		}
-		// 아래 안내 문구: 거절 사유가 있으면 그것을, 없으면 지금 상태에 맞는 안내를 보여 준다
-		statusLabel.setForeground(error != null ? new Color(255, 120, 120) : new Color(255, 200, 120));
+
+		// 아래 안내 문구 (거절 사유가 있으면 그것을, 없으면 지금 상태에 맞는 안내)
+		Entry me = lobby.find(myId);
+		Entry other = lobby.other(myId);
+		String status;
 		if (error != null) {
-			statusLabel.setText(error);
+			status = error;
 		} else if (me == null) {
-			statusLabel.setText(" ");
+			status = " ";
 		} else if (other == null) {
-			statusLabel.setText("상대를 기다리는 중...");
+			status = "상대를 기다리는 중...";
 		} else {
-			statusLabel.setText(ready ? "상대가 준비하면 게임이 시작됩니다" : "두 명 모두 준비하면 게임이 시작됩니다");
+			status = me.ready ? "상대가 준비하면 게임이 시작됩니다" : "두 명 모두 준비하면 게임이 시작됩니다";
+		}
+		if (!status.isBlank()) {
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(22 * s)));
+			FontMetrics fm = g.getFontMetrics();
+			int w = fm.stringWidth(status) + (int) (40 * s);
+			Rectangle r = area(0, 800, IMG_W, 834);
+			int x = (getWidth() - w) / 2;
+			g.setColor(new Color(30, 30, 60, 170));
+			g.fillRoundRect(x, r.y, w, r.height, r.height, r.height);
+			g.setColor(error != null ? new Color(255, 150, 150) : Color.WHITE);
+			g.drawString(status, (getWidth() - fm.stringWidth(status)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 2);
 		}
 	}
 
-	private String slotText(Entry e, int id) {
+	private void drawCard(Graphics2D g, int card, Entry e, double s) {
+		int x = CARD_X[card];
+		int cx = x + CARD_W / 2;
+		boolean mine = card == myCard() && e != null && e.id == myId;
+		if (!hasImage()) { // 그림이 없으면 카드 바탕을 직접 그린다
+			Rectangle r = area(x - 12, CARD_Y1 - 12, x + CARD_W + 12, CARD_Y2 + 12);
+			g.setColor(new Color(250, 248, 236));
+			g.fillRoundRect(r.x, r.y, r.width, r.height, 20, 20);
+			g.setColor(GOLD);
+			g.setStroke(new BasicStroke(3));
+			g.drawRoundRect(r.x, r.y, r.width, r.height, 20, 20);
+		}
+
+		// 카드 머리: 플레이어 번호 (나)
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(26 * s)));
+		String head = "플레이어 " + (card + 1) + (mine ? " (나)" : "");
+		centered(g, head, cx, 278, mine ? new Color(200, 110, 30) : INK);
+
 		if (e == null) {
-			return "<html><font color='#888888'>플레이어 " + id + " — 비어 있음</font></html>";
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(24 * s)));
+			centered(g, "상대를 기다리는 중...", cx, 500, new Color(150, 140, 140));
+			return;
 		}
-		String name = e.name.isEmpty() ? "<font color='#999999'>(닉네임 미정)</font>" : e.name;
-		String me = (e.id == myId) ? " <font color='#ffc85a'>(나)</font>" : "";
-		String ready = e.ready ? "<font color='#7fe07f'>준비 완료</font>" : "<font color='#bbbbbb'>준비 중</font>";
-		String hex = String.format("#%06x", Codes.colorOf(e.color).getRGB() & 0xffffff);
-		return "<html><b>플레이어 " + e.id + "</b>" + me + "<br>" + name + " &nbsp; <font color='" + hex + "'>●</font> "
-				+ Codes.colorName(e.color) + " · " + Codes.weaponName(e.weapon) + "<br>" + ready + "</html>";
+
+		// 캐릭터 미리보기 (그림이 있으면 그림, 없으면 색 동그라미)
+		Rectangle pv = area(cx - 50, 292, cx + 50, 392);
+		BufferedImage img = Assets.player(e.color);
+		if (img != null) {
+			g.drawImage(img, pv.x, pv.y, pv.width, pv.height, null);
+		} else {
+			g.setColor(Codes.colorOf(e.color));
+			g.fillOval(pv.x, pv.y, pv.width, pv.height);
+			g.setColor(new Color(90, 60, 70));
+			g.setStroke(new BasicStroke(2));
+			g.drawOval(pv.x, pv.y, pv.width, pv.height); // 검정도 카드 위에서 보이게 테두리
+			g.setColor(Color.WHITE);
+			int ew = Math.max(4, pv.width / 9), eh = Math.max(6, pv.height / 5);
+			g.fillOval(pv.x + pv.width / 2 + pv.width / 12, pv.y + pv.height / 3, ew, eh); // 눈
+		}
+
+		// 닉네임 (내 카드는 입력칸, 상대 카드는 글자)
+		if (!mine) {
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(24 * s)));
+			centered(g, e.name.isEmpty() ? "(닉네임 미정)" : e.name, cx, 434, e.name.isEmpty() ? new Color(160, 150, 150) : INK);
+		}
+
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(19 * s)));
+		left(g, "커비 색 · " + Codes.colorName(e.color), x + 22, 470, INK);
+		left(g, "능력 · " + Codes.weaponName(e.weapon), x + 22, 552, INK);
+
+		// 준비 상태
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(26 * s)));
+		centered(g, e.ready ? "준비 완료!" : "준비 중", cx, 708, e.ready ? new Color(40, 150, 70) : new Color(150, 140, 140));
 	}
 
-	// 색 견본 아이콘 (동그라미)
-	private static class Swatch implements Icon {
-		private final Color color;
+	// 그림 좌표 (cx, baseY)를 기준으로 가운데 맞춤 글자
+	private void centered(Graphics2D g, String text, int cx, int baseY, Color c) {
+		Rectangle p = area(cx, baseY, cx, baseY);
+		g.setColor(c);
+		g.drawString(text, p.x - g.getFontMetrics().stringWidth(text) / 2, p.y);
+	}
 
-		Swatch(Color color) {
-			this.color = color;
+	private void left(Graphics2D g, String text, int x, int baseY, Color c) {
+		Rectangle p = area(x, baseY, x, baseY);
+		g.setColor(c);
+		g.drawString(text, p.x, p.y);
+	}
+
+	private static void outlined(Graphics2D g, String text, int x, int y, Color fill, Color outline) {
+		g.setColor(outline);
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dy = -2; dy <= 2; dy++) {
+				if (dx != 0 || dy != 0) {
+					g.drawString(text, x + dx, y + dy);
+				}
+			}
+		}
+		g.setColor(fill);
+		g.drawString(text, x, y);
+	}
+
+	// 카드 안의 선택 버튼 (색 또는 능력)
+	private static class Choice extends JButton {
+		final Color swatch; // 색 버튼이면 견본 색, 능력 버튼이면 null
+		boolean selected; // 이 카드의 플레이어가 고른 것
+		boolean blocked; // 상대가 고른 색이라 못 고름 (내 카드에서만)
+		boolean readonly; // 상대 카드라 보기만 함
+
+		Choice(String text, Color swatch) {
+			super(text);
+			this.swatch = swatch;
+			setContentAreaFilled(false);
+			setBorderPainted(false);
+			setFocusPainted(false);
+			setOpaque(false);
+			getModel().addChangeListener(e -> repaint());
 		}
 
 		@Override
-		public void paintIcon(Component c, Graphics g0, int x, int y) {
-			Graphics2D g = (Graphics2D) g0;
+		protected void paintComponent(Graphics g0) {
+			Graphics2D g = (Graphics2D) g0.create();
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(c.isEnabled() ? color : color.darker().darker());
-			g.fillOval(x, y, 16, 16);
-			g.setColor(Color.WHITE);
-			g.setStroke(new BasicStroke(1));
-			g.drawOval(x, y, 16, 16);
-		}
+			g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			setCursor(Cursor.getPredefinedCursor(readonly || blocked ? Cursor.DEFAULT_CURSOR : Cursor.HAND_CURSOR));
+			int w = getWidth(), h = getHeight(), arc = 12;
+			boolean hover = getModel().isRollover() && !readonly && !blocked;
 
-		@Override
-		public int getIconWidth() {
-			return 16;
-		}
+			g.setColor(selected ? new Color(255, 236, 170) : hover ? new Color(255, 250, 235) : Color.WHITE);
+			g.fillRoundRect(1, 1, w - 2, h - 2, arc, arc);
+			g.setColor(selected ? GOLD : new Color(215, 200, 180));
+			g.setStroke(new BasicStroke(selected ? 3 : 1));
+			g.drawRoundRect(1, 1, w - 3, h - 3, arc, arc);
 
-		@Override
-		public int getIconHeight() {
-			return 16;
+			g.setFont(getFont());
+			FontMetrics fm = g.getFontMetrics();
+			String t = blocked ? "상대" : getText(); // 상대가 고른 색이면 이름 대신 "상대"
+			int dot = swatch != null ? Math.max(8, h / 2) : 0;
+			int total = fm.stringWidth(t) + (dot > 0 ? dot + 4 : 0);
+			int tx = (w - total) / 2;
+			if (swatch != null) {
+				g.setColor(swatch);
+				g.fillOval(tx, (h - dot) / 2, dot, dot);
+				g.setColor(new Color(90, 60, 70));
+				g.setStroke(new BasicStroke(1));
+				g.drawOval(tx, (h - dot) / 2, dot, dot);
+				tx += dot + 4;
+			}
+			g.setColor(INK);
+			g.drawString(t, tx, (h - fm.getHeight()) / 2 + fm.getAscent());
+
+			if (blocked) { // 상대가 고른 색: 전체를 흐리게
+				g.setColor(new Color(120, 110, 110, 110));
+				g.fillRoundRect(1, 1, w - 2, h - 2, arc, arc);
+			}
+			g.dispose();
 		}
 	}
 }
