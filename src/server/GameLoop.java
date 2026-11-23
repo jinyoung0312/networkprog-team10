@@ -17,8 +17,19 @@ public class GameLoop extends Thread {
 	public static final int MAP_H = 2000; // 맵 높이(px)
 	public static final int TIME_LIMIT_SEC = 600; // 제한 시간(초)
 
-	// 몬스터 생성 (시간에 따라 늘어나는 난이도는 12주차)
-	public static final int SPAWN_INTERVAL_TICKS = 30; // 30틱(약 1초)마다 한 마리
+	// 몬스터 생성: 경과 시간에 따라 단계가 오른다 (docs/game-design.md 7장)
+	// 단계별 시작 시각(경과 초), 생성 간격(틱), 한 번에 만드는 수, 종류 비율(몬스터 1~4의 %)
+	private static final int[] STAGE_START_SEC = { 0, 60, 180, 300, 480 }; // 0:00, 1:00, 3:00, 5:00, 8:00
+	private static final int[] STAGE_INTERVAL_TICKS = { 30, 24, 18, 15, 12 }; // 1.0, 0.8, 0.6, 0.5, 0.4초
+	private static final int[] STAGE_COUNT = { 1, 1, 2, 2, 3 };
+	private static final int[][] STAGE_RATE = { //
+			{ 100, 0, 0, 0 }, //
+			{ 60, 40, 0, 0 }, //
+			{ 45, 30, 15, 10 }, //
+			{ 35, 30, 20, 15 }, //
+			{ 30, 25, 25, 20 } };
+	public static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤
+	public static final double NIGHT_HP_SCALE = 1.5; // 밤에 새로 생기는 몬스터의 체력 배율
 	public static final int MAX_MONSTERS = 150; // 동시에 있을 수 있는 최대 수 (STATE 크기 제한)
 	public static final int SPAWN_DIST = 700; // 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
 
@@ -517,39 +528,56 @@ public class GameLoop extends Thread {
 		}
 	}
 
-	// SPAWN_INTERVAL_TICKS마다 살아 있는 플레이어 한 명 주변(화면 밖)에 몬스터를 만든다
+	// 경과 시간에 맞는 난이도 단계 (STAGE_START_SEC의 칸 번호)
+	private int stage() {
+		long elapsedSec = (TIME_LIMIT_SEC * 1000L - remainMs) / 1000;
+		int s = 0;
+		for (int i = 0; i < STAGE_START_SEC.length; i++) {
+			if (elapsedSec >= STAGE_START_SEC[i]) {
+				s = i;
+			}
+		}
+		return s;
+	}
+
+	// 생성 간격마다 지금 단계의 마릿수만큼, 살아 있는 플레이어 한 명 주변(화면 밖)에 몬스터를 만든다
 	private void spawnMonsters() {
 		if (--spawnTimer > 0) {
 			return;
 		}
-		spawnTimer = SPAWN_INTERVAL_TICKS;
-		if (monsters.size() >= MAX_MONSTERS) {
-			return;
+		int s = stage();
+		spawnTimer = STAGE_INTERVAL_TICKS[s];
+		double hpScale = STAGE_START_SEC[s] >= NIGHT_START_SEC ? NIGHT_HP_SCALE : 1.0;
+		for (int k = 0; k < STAGE_COUNT[s]; k++) {
+			if (monsters.size() >= MAX_MONSTERS) {
+				return;
+			}
+			Player target = randomAlivePlayer(); // 한 마리마다 따로 고른다
+			if (target == null) {
+				return; // 모두 쓰러졌으면 만들지 않는다
+			}
+			int type = randomMonsterType(STAGE_RATE[s]);
+			int r = Protocol.monsterRadius(type);
+			double angle = random.nextDouble() * Math.PI * 2; // 원 위의 아무 방향
+			double x = target.getX() + Math.cos(angle) * SPAWN_DIST;
+			double y = target.getY() + Math.sin(angle) * SPAWN_DIST;
+			// 맵 밖이면 맵 가장자리로 당긴다 (가장자리에 붙어 있으면 화면 안에 생길 수도 있다)
+			x = Math.max(r, Math.min(MAP_W - r, x));
+			y = Math.max(r, Math.min(MAP_H - r, y));
+			monsters.add(new Monster(type, x, y, hpScale, random.nextInt(Monster.WAVE_PERIOD_TICKS)));
 		}
-		Player target = randomAlivePlayer();
-		if (target == null) {
-			return; // 모두 쓰러졌으면 만들지 않는다
-		}
-		int type = randomMonsterType();
-		int r = Protocol.monsterRadius(type);
-		double angle = random.nextDouble() * Math.PI * 2; // 원 위의 아무 방향
-		double x = target.getX() + Math.cos(angle) * SPAWN_DIST;
-		double y = target.getY() + Math.sin(angle) * SPAWN_DIST;
-		// 맵 밖이면 맵 가장자리로 당긴다 (가장자리에 붙어 있으면 화면 안에 생길 수도 있다)
-		x = Math.max(r, Math.min(MAP_W - r, x));
-		y = Math.max(r, Math.min(MAP_H - r, y));
-		monsters.add(new Monster(type, x, y));
 	}
 
-	// 종류 비율: 기본 60%, 빠름 25%, 튼튼함 15%
-	private int randomMonsterType() {
+	// 비율 표(몬스터 1~4의 %, 합 100)대로 종류를 고른다
+	private int randomMonsterType(int[] rate) {
 		int n = random.nextInt(100);
-		if (n < 60) {
-			return Protocol.MONSTER_BASIC;
-		} else if (n < 85) {
-			return Protocol.MONSTER_FAST;
+		for (int i = 0; i < rate.length; i++) {
+			n -= rate[i];
+			if (n < 0) {
+				return i + 1; // 몬스터 종류 번호는 1부터 (Protocol.MONSTER_BASIC = 1)
+			}
 		}
-		return Protocol.MONSTER_TANK;
+		return Protocol.MONSTER_BASIC;
 	}
 
 	private Player randomAlivePlayer() {
@@ -562,9 +590,10 @@ public class GameLoop extends Thread {
 		return alive.isEmpty() ? null : alive.get(random.nextInt(alive.size()));
 	}
 
-	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다
+	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시 시간도 여기서 줄인다)
 	private void moveMonsters() {
 		for (Monster m : monsters) {
+			m.tick();
 			Player target = nearestAlivePlayer(m.getX(), m.getY());
 			if (target != null) {
 				m.moveToward(target.getX(), target.getY());

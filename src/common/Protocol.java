@@ -57,7 +57,7 @@ public class Protocol {
 	// STATE 항목 종류 (항목 맨 앞 글자)
 	public static final String ITEM_TEAM = "T"; // 팀 정보
 	public static final String ITEM_PLAYER = "P"; // 플레이어
-	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격 (피격 값은 12주차부터)
+	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격 (피격: 최근 3틱 안에 무기에 맞았으면 1)
 	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도 (방향이 없는 무기는 각도 0)
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
 
