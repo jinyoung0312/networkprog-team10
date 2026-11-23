@@ -32,6 +32,7 @@ public class GamePanel extends JPanel {
 	// 화면에 그리는 크기. 서버 충돌 판정과 같은 common 상수를 써서 화면과 판정이 맞게 한다
 	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
 	private static final int HIT_FLASH_MS = 250; // 피격 효과 표시 시간
+	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int TILE = 64; // 바닥 격자/타일 크기
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -422,9 +423,10 @@ public class GamePanel extends JPanel {
 		drawLevelUp(g); // 레벨업 선택 창은 맨 위에
 	}
 
-	// 경험치 보석: 서버 판정 크기(GEM_RADIUS)로 그린다. 그림이 없으면 하늘색 마름모
+	// 경험치 보석: 판정 크기(GEM_RADIUS, 지름 10px)대로 그리면 모양이 안 보여서 2배(20×20)로 그린다
+	// 줍는 판정은 서버가 정하므로 그림 크기와 무관하다 (docs/game-design.md 6장). 그림이 없으면 하늘색 마름모
 	private void drawGem(Graphics2D g, int sx, int sy) {
-		int r = Protocol.GEM_RADIUS;
+		int r = Protocol.GEM_RADIUS * GEM_DRAW_SCALE;
 		if (offScreen(sx, sy, r)) {
 			return;
 		}
@@ -433,7 +435,7 @@ public class GamePanel extends JPanel {
 			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
 			return;
 		}
-		int d = r + 2; // 마름모라 조금 크게
+		int d = r; // 마름모 (꼭짓점까지 r)
 		int[] xs = { sx, sx + d, sx, sx - d };
 		int[] ys = { sy - d, sy, sy + d, sy };
 		g.setColor(new Color(110, 220, 255));
