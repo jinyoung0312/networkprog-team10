@@ -4,8 +4,9 @@ package server;
 
 import common.Protocol;
 
-// 무기의 성능(공격 간격, 피해, 투사체 속도·크기·수명)과 다음 공격까지 남은 시간을 담는다
+// 무기의 성능(공격 간격, 피해, 크기 등)과 다음 공격까지 남은 시간을 담는다
 // 레벨업으로 무기 레벨이, 업그레이드(U_POWER, U_HASTE)로 피해·공격 간격이 바뀐다. 게임 루프 스레드에서만 쓴다
+// 수치는 docs/game-design.md 4-1(기본), 4-3(레벨별 강화)
 public class Weapon {
 
 	public static final int MAX_LEVEL = 5; // 무기 최대 레벨
@@ -16,23 +17,36 @@ public class Weapon {
 	private int level = 1; // 무기 레벨 1~5
 	private int baseInterval; // 공격 간격(틱). 업그레이드 보너스를 빼고 무기 레벨만 반영한 값
 	private int baseDamage; // 한 번 맞힐 때 피해. 업그레이드 보너스를 빼고 무기 레벨만 반영한 값
+	private int radius; // 크기(반지름, px). 투사체는 투사체 크기, 소드는 베는 범위. STATE의 W 항목으로 보낸다
+	private int timer = 0; // 다음 공격까지 남은 틱. 0이면 공격할 수 있다
+	private int powerCount = 0; // 플레이어의 U_POWER 횟수
+	private int hasteCount = 0; // 플레이어의 U_HASTE 횟수
+
+	// 투사체(별 탄환)만 쓰는 값
 	private double speed; // 투사체가 한 틱에 가는 거리(px)
-	private int radius; // 투사체 반지름(px). STATE의 W 항목으로 클라이언트에 보낸다
 	private int lifeTicks; // 투사체가 사라지기까지의 틱 (사거리 = speed × lifeTicks)
 	private int shots = 1; // 한 번에 쏘는 발 수 (가까운 몬스터부터 한 발씩)
 	private int pierce = 1; // 한 발이 맞힐 수 있는 몬스터 수
-	private int powerCount = 0; // 플레이어의 U_POWER 횟수
-	private int hasteCount = 0; // 플레이어의 U_HASTE 횟수
-	private int timer = 0; // 다음 공격까지 남은 틱. 0이면 공격할 수 있다
+
+	// 소드만 쓰는 값
+	public static final int SLASH_FIND_RANGE = 160; // 이 안의 가장 가까운 몬스터 쪽으로 벤다
+	private boolean fullCircle = false; // true면 뒤쪽 반원도 함께 벤다 (Lv5)
 
 	public Weapon(int type) {
 		this.type = type;
-		// 지금은 투사체만 있다. 부메랑·범위 공격·베기는 12주차에 종류별 값을 추가한다
-		baseInterval = 20; // 약 0.67초마다
-		baseDamage = 5; // 기본 몬스터(체력 10)는 2번 맞으면 죽는다
-		speed = 8.0;
-		radius = 6;
-		lifeTicks = 60; // 2초. 사거리 480px (화면 가로 절반 정도)
+		switch (type) {
+		case Protocol.WEAPON_SLASH:
+			baseInterval = 36; // 1.2초마다
+			baseDamage = 10;
+			radius = 80; // 커비 중심에서 80px 안
+			break;
+		default: // 투사체 (부메랑·범위 공격은 아직 없다)
+			baseInterval = 20; // 약 0.67초마다
+			baseDamage = 5; // 기본 몬스터(체력 10)는 2번 맞으면 죽는다
+			radius = 6;
+			speed = 8.0;
+			lifeTicks = 60; // 2초. 사거리 480px (화면 가로 절반 정도)
+		}
 	}
 
 	public int getType() {
@@ -53,7 +67,11 @@ public class Weapon {
 			return;
 		}
 		level++;
-		switch (level) { // 지금은 투사체만 있다
+		if (type == Protocol.WEAPON_SLASH) {
+			levelUpSlash();
+			return;
+		}
+		switch (level) { // 투사체
 		case 2:
 			baseDamage += 2;
 			break;
@@ -66,6 +84,24 @@ public class Weapon {
 		case 5:
 			baseDamage += 3;
 			pierce = 2; // 한 발이 2마리까지 관통
+			break;
+		}
+	}
+
+	// 소드 레벨별 강화
+	private void levelUpSlash() {
+		switch (level) {
+		case 2:
+			baseDamage += 4;
+			break;
+		case 3:
+			radius += 20; // 범위 80 → 100
+			break;
+		case 4:
+			baseInterval = (int) Math.round(baseInterval * 0.8); // 공격 간격 -20%
+			break;
+		case 5:
+			fullCircle = true; // 한 바퀴 베기
 			break;
 		}
 	}
@@ -90,9 +126,23 @@ public class Weapon {
 		return shots;
 	}
 
-	// 사거리(px). 이 안에 몬스터가 있을 때만 쏜다
+	// 투사체: 사거리(px). 이 안에 몬스터가 있을 때만 쏜다
+	// 소드: 방향을 찾는 거리(px). 이 안에 몬스터가 없어도 바라보는 쪽으로 벤다
 	public double getRange() {
-		return speed * lifeTicks;
+		return type == Protocol.WEAPON_SLASH ? SLASH_FIND_RANGE : speed * lifeTicks;
+	}
+
+	public int getRadius() {
+		return radius;
+	}
+
+	public boolean isFullCircle() {
+		return fullCircle;
+	}
+
+	// 소드를 벨 때 부른다. 다음 공격까지 기다리게 한다 (피해 판정은 게임 루프가 한다)
+	public void slash() {
+		timer = getInterval();
 	}
 
 	// 매 틱 부른다. 남은 시간을 줄인다

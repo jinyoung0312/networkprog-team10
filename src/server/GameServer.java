@@ -109,6 +109,14 @@ public class GameServer {
 		game.start();
 	}
 
+	// 게임이 정상적으로 끝났을 때(클리어·게임 오버) 게임 루프가 부른다
+	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다 (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
+	public void endGame(String gameoverMsg) {
+		WriteAll(gameoverMsg);
+		// TODO: 13주차 RankingStore에 기록 저장
+		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
+	}
+
 	// 접속한 모든 플레이어에게 메시지 전송 (게임 루프의 STATE 전송 등에서 사용)
 	public void WriteAll(String msg) {
 		// 전송 중 누가 퇴장해도 문제없도록 현재 접속자 목록을 복사해서 순회한다

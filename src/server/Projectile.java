@@ -79,9 +79,9 @@ public class Projectile {
 		return life <= 0 || x < -radius || y < -radius || x > mapW + radius || y > mapH + radius;
 	}
 
-	// STATE의 W 항목: W,종류,x,y,반지름
+	// STATE의 W 항목: W,종류,x,y,반지름,각도 (투사체는 방향을 그리지 않으므로 각도 0)
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		return Protocol.ITEM_WEAPON + v + type + v + Math.round(x) + v + Math.round(y) + v + radius;
+		return Protocol.ITEM_WEAPON + v + type + v + Math.round(x) + v + Math.round(y) + v + radius + v + 0;
 	}
 }

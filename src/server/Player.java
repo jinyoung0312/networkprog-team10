@@ -23,8 +23,8 @@ public class Player {
 	public static final double SPEED_PER_UPGRADE = 0.10; // U_SPEED: 이동 속도 +10%
 	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
 	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
-	// 후보로 나올 수 있는 무기 업그레이드. 아직 만들지 않은 무기는 넣지 않는다 (커터·스파크·소드를 만들면 추가)
-	private static final String[] WEAPON_CODES = { Protocol.W_SHOT };
+	// 후보로 나올 수 있는 무기 업그레이드. 아직 만들지 않은 무기는 넣지 않는다 (커터·스파크를 만들면 추가)
+	private static final String[] WEAPON_CODES = { Protocol.W_SHOT, Protocol.W_SLASH };
 	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
 	// TODO: 13주차 부활을 만들면 U_REVIVE(최대 2번) 추가
 	private static final String[] STAT_CODES = { Protocol.U_MAXHP, Protocol.U_SPEED, Protocol.U_POWER, Protocol.U_HASTE,
@@ -69,6 +69,11 @@ public class Player {
 
 	public int getPickupRange() {
 		return pickupRange;
+	}
+
+	// 보는 방향 (Protocol.DIR_LEFT / DIR_RIGHT). 소드가 근처에 몬스터가 없을 때 이쪽으로 벤다
+	public String getDir() {
+		return dir;
 	}
 
 	// 업그레이드 코드를 고른 횟수

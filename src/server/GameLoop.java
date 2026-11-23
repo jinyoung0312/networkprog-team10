@@ -20,7 +20,7 @@ public class GameLoop extends Thread {
 	// 몬스터 생성 (시간에 따라 늘어나는 난이도는 12주차)
 	public static final int SPAWN_INTERVAL_TICKS = 30; // 30틱(약 1초)마다 한 마리
 	public static final int MAX_MONSTERS = 150; // 동시에 있을 수 있는 최대 수 (STATE 크기 제한)
-	public static final int SPAWN_DIST = 700; // 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×640 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
+	public static final int SPAWN_DIST = 700; // 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
 
 	// 경험치
 	public static final int MAX_GEMS = 150; // 맵에 있을 수 있는 최대 보석 수 (STATE 크기 제한). 꽉 차면 경험치가 바로 팀에 들어간다
@@ -30,6 +30,7 @@ public class GameLoop extends Thread {
 	private final Player[] players;
 	private final ArrayList<Monster> monsters = new ArrayList<>(); // 게임 루프 스레드에서만 쓴다
 	private final ArrayList<Projectile> projectiles = new ArrayList<>(); // 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Slash> slashes = new ArrayList<>(); // 화면에 보여 줄 소드 베기 효과 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Gem> gems = new ArrayList<>(); // 바닥에 떨어진 경험치 보석 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
 	private int spawnTimer = 0; // 다음 생성까지 남은 틱
@@ -145,9 +146,9 @@ public class GameLoop extends Thread {
 			} else {
 				update();
 				server.WriteAll(makeState());
-				if (remainMs <= 0) {
-					// TODO: 12주차 승패 판정 - GAMEOVER 전송, 로비로 되돌리기
-					running = false;
+				String result = checkResult(); // 이번 틱의 STATE를 보낸 뒤 승패를 본다 (레벨업보다 먼저)
+				if (result != null) {
+					finish(result);
 					break;
 				}
 				checkLevelUp(); // 이번 틱의 STATE를 보낸 뒤 레벨업하면 멈추고 LEVELUP을 보낸다
@@ -168,6 +169,31 @@ public class GameLoop extends Thread {
 		System.out.println("게임 루프 종료");
 	}
 
+	// 승패 판정. 제한 시간을 버텼으면 CLEAR, 살아 있는 플레이어가 없으면 FAIL, 아직 진행 중이면 null
+	private String checkResult() {
+		if (remainMs <= 0) {
+			return Protocol.RESULT_CLEAR;
+		}
+		for (Player p : players) {
+			if (p.isAlive()) {
+				return null;
+			}
+		}
+		return Protocol.RESULT_FAIL;
+	}
+
+	// 게임을 끝낸다: GAMEOVER|결과,생존시간,처치수,레벨 을 보내고 로비로 되돌린다
+	private void finish(String result) {
+		// 먼저 멈춘 상태로 만든다. 로비에서 바로 다시 준비해도 startGame()이 "이미 게임 중"으로 막지 않도록
+		running = false;
+		long elapsedMs = TIME_LIMIT_SEC * 1000L - Math.max(remainMs, 0);
+		int survived = (int) Math.min(TIME_LIMIT_SEC, elapsedMs / 1000); // 생존 시간(초)
+		String v = Protocol.SEP_VALUE;
+		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + survived + v + kills + v + level;
+		System.out.println("게임 종료: " + msg);
+		server.endGame(msg);
+	}
+
 	// 한 틱 갱신
 	private void update() {
 		remainMs -= Protocol.TICK_MS;
@@ -178,11 +204,16 @@ public class GameLoop extends Thread {
 		spawnMonsters();
 		moveMonsters();
 		checkMonsterContacts();
+		tickSlashes();
 		fireWeapons();
 		moveProjectiles();
 		checkProjectileHits();
 		collectGems();
-		// TODO: 12주차 모두 쓰러지면 게임 오버
+	}
+
+	// 다 보여 준 베기 효과를 뺀다
+	private void tickSlashes() {
+		slashes.removeIf(Slash::tick);
 	}
 
 	// 몬스터를 처치했을 때. 처치 수를 올리고 죽은 자리에 보석을 떨어뜨린다 (monsters에서 빼는 일은 부른 쪽이 한다)
@@ -335,12 +366,17 @@ public class GameLoop extends Thread {
 		}
 	}
 
-	// 살아 있는 플레이어의 무기가 준비되면 사거리 안의 가까운 몬스터부터 발 수만큼 한 발씩 쏜다
+	// 살아 있는 플레이어의 무기가 준비되면 공격한다
+	// 투사체: 사거리 안의 가까운 몬스터부터 발 수만큼 한 발씩 쏜다. 소드: slash()
 	private void fireWeapons() {
 		for (Player p : players) {
 			for (Weapon w : p.getWeapons()) {
 				w.tick();
 				if (!p.isAlive() || !w.isReady()) {
+					continue;
+				}
+				if (w.getType() == Protocol.WEAPON_SLASH) {
+					slash(p, w);
 					continue;
 				}
 				// 목표가 없으면 쏘지 않고 준비 상태로 기다린다
@@ -349,6 +385,49 @@ public class GameLoop extends Thread {
 				}
 			}
 		}
+	}
+
+	// 소드로 벤다 (docs/game-design.md 4-2)
+	// 방향: 방향을 찾는 거리 안의 가장 가까운 몬스터 쪽, 없으면 보는 쪽. 몬스터가 없어도 벤다
+	// 범위 원에 닿으면서 벤 방향의 좌우 90° 안(앞쪽 반원)에 중심이 있는 몬스터 모두에게 한 번 피해. Lv5는 한 바퀴 전체
+	private void slash(Player p, Weapon w) {
+		double px = p.getX(), py = p.getY();
+		double dirX, dirY; // 벤 방향
+		ArrayList<Monster> near = nearestMonsters(px, py, w.getRange(), 1);
+		if (!near.isEmpty()) {
+			dirX = near.get(0).getX() - px;
+			dirY = near.get(0).getY() - py;
+		} else {
+			dirX = p.getDir().equals(Protocol.DIR_LEFT) ? -1 : 1;
+			dirY = 0;
+		}
+		if (dirX == 0 && dirY == 0) { // 몬스터가 바로 위에 있으면 오른쪽으로
+			dirX = 1;
+		}
+		w.slash();
+		int r = w.getRadius();
+		boolean full = w.isFullCircle();
+		int damage = w.getDamage();
+		Iterator<Monster> it = monsters.iterator();
+		while (it.hasNext()) {
+			Monster m = it.next();
+			if (!touching(px, py, r, m.getX(), m.getY(), m.getRadius())) {
+				continue;
+			}
+			// 앞쪽 반원: 몬스터 쪽 벡터와 벤 방향의 내적이 0 이상이면 좌우 90° 안
+			double front = (m.getX() - px) * dirX + (m.getY() - py) * dirY;
+			if (!full && front < 0) {
+				continue;
+			}
+			if (m.takeDamage(damage)) {
+				it.remove();
+				onMonsterKilled(m);
+			}
+		}
+		// 각도: 화면 좌표(y가 아래로 커짐) 그대로 atan2를 쓰면 0 = 오른쪽, 90 = 아래쪽 (시계 방향)
+		int angle = (int) Math.round(Math.toDegrees(Math.atan2(dirY, dirX)));
+		angle = ((angle % 360) + 360) % 360; // 0~359
+		slashes.add(new Slash(p, r, angle, full));
 	}
 
 	// (x, y)에서 range 안에 있는 몬스터를 가까운 순서로 최대 count마리. 없으면 빈 목록
@@ -473,6 +552,9 @@ public class GameLoop extends Thread {
 		}
 		for (Projectile pr : projectiles) {
 			sb.append(Protocol.SEP_ITEM).append(pr.toState());
+		}
+		for (Slash s : slashes) {
+			sb.append(Protocol.SEP_ITEM).append(s.toState());
 		}
 		for (Gem g : gems) {
 			sb.append(Protocol.SEP_ITEM).append(g.toState());

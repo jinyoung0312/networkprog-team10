@@ -34,6 +34,11 @@ public class Protocol {
 	public static final String LEVELUP = "LEVELUP"; // 레벨업, 레벨,후보1,후보2,후보3 (서버 → 각 플레이어)
 	public static final String SELECT = "SELECT"; // 고른 후보 번호 1~3 (클라이언트 → 서버)
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
+	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨 (서버 → 모두)
+
+	// GAMEOVER 결과
+	public static final String RESULT_CLEAR = "CLEAR"; // 제한 시간을 버팀
+	public static final String RESULT_FAIL = "FAIL"; // 두 명 모두 쓰러짐
 
 	// JOIN_FAIL 사유
 	public static final String FAIL_FULL = "FULL"; // 2명이 꽉 참
@@ -53,7 +58,7 @@ public class Protocol {
 	public static final String ITEM_TEAM = "T"; // 팀 정보
 	public static final String ITEM_PLAYER = "P"; // 플레이어
 	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격 (피격 값은 12주차부터)
-	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도 (각도 값은 12주차부터)
+	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도 (방향이 없는 무기는 각도 0)
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
 
 	// STATE의 P 항목 값
