@@ -36,7 +36,8 @@ public class Assets {
 		loadOne("weapon_1.png");
 		loadOne("weapon_2.png");
 		loadOne("weapon_4.png");
-		// TODO: 12주차 gem, (P3) 걷기 프레임·밤 바닥·weapon_5~6
+		loadOne("gem.png");
+		// TODO: (P3) 걷기 프레임·밤 바닥·weapon_5~6
 	}
 
 	private static void loadOne(String fileName) {
@@ -68,6 +69,11 @@ public class Assets {
 	// 무기 오브젝트 그림. type은 종류 번호 1, 2, 4 (스파크 3은 그림 없이 원으로 그린다. 없으면 null)
 	public static BufferedImage weapon(int type) {
 		return images.get("weapon_" + type + ".png");
+	}
+
+	// 경험치 보석 (없으면 null)
+	public static BufferedImage gem() {
+		return images.get("gem.png");
 	}
 
 	// 쓰러진 플레이어 자리에 그리는 무덤 (두 플레이어 같이 씀. 없으면 null)

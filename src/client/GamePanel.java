@@ -8,11 +8,14 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 
 import javax.swing.JPanel;
@@ -29,6 +32,7 @@ public class GamePanel extends JPanel {
 	// 화면에 그리는 크기. 서버 충돌 판정과 같은 common 상수를 써서 화면과 판정이 맞게 한다
 	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
 	private static final int HIT_FLASH_MS = 250; // 피격 효과 표시 시간
+	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int TILE = 64; // 바닥 격자/타일 크기
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -52,6 +56,12 @@ public class GamePanel extends JPanel {
 
 	private final Timer repaintTimer = new Timer(16, e -> repaint()); // 약 60fps로 다시 그리기
 
+	// 레벨업 선택 창 (화면 스레드에서만 읽고 쓴다)
+	private String[] choices = null; // LEVELUP으로 받은 후보 3개. null이면 창이 닫혀 있음
+	private int levelUpLevel = 0; // 새 레벨
+	private int chosen = 0; // 내가 고른 번호 1~3 (0이면 아직 안 고름)
+	private int hover = 0; // 마우스가 올라가 있는 카드 번호 1~3
+
 	public GamePanel() {
 		setBackground(new Color(20, 22, 28));
 		setFocusable(true);
@@ -67,6 +77,28 @@ public class GamePanel extends JPanel {
 				setKey(e.getKeyCode(), false);
 			}
 		});
+		// 레벨업 카드: 마우스를 올리면 강조, 누르면 선택
+		MouseAdapter mouse = new MouseAdapter() {
+			@Override
+			public void mouseMoved(MouseEvent e) {
+				int h = cardAt(e.getX(), e.getY());
+				if (h != hover) {
+					hover = h;
+					repaint();
+				}
+			}
+
+			@Override
+			public void mousePressed(MouseEvent e) {
+				requestFocusInWindow();
+				int c = cardAt(e.getX(), e.getY());
+				if (c > 0) {
+					choose(c);
+				}
+			}
+		};
+		addMouseListener(mouse);
+		addMouseMotionListener(mouse);
 		// 다른 창을 누르면 키를 뗀 것으로 처리한다 (안 그러면 계속 움직인다)
 		addFocusListener(new FocusAdapter() {
 			@Override
@@ -99,6 +131,158 @@ public class GamePanel extends JPanel {
 		repaintTimer.stop();
 		conn = null;
 		state = null;
+		choices = null;
+	}
+
+	// ----- 레벨업 선택 창 -----
+
+	// LEVELUP을 받았을 때 (화면 스레드에서 부른다). data 예: "4,W_BOOMERANG,U_SPEED,U_MAXHP"
+	// 서버는 게임을 멈추고 STATE를 보내지 않으므로, 마지막 화면 위에 창을 띄운다 (쓰러져 있어도 띄운다)
+	public void showLevelUp(int level, String[] candidates) {
+		levelUpLevel = level;
+		choices = candidates;
+		chosen = 0;
+		hover = 0;
+		repaint();
+	}
+
+	// RESUME을 받았을 때: 창을 닫는다
+	public void hideLevelUp() {
+		choices = null;
+		chosen = 0;
+		repaint();
+	}
+
+	// 카드를 고른다: SELECT|번호를 보내고 "동료 선택 대기 중"으로 바꾼다. 한 번만 고를 수 있다
+	private void choose(int n) {
+		if (choices == null || chosen != 0 || n < 1 || n > choices.length) {
+			return;
+		}
+		chosen = n;
+		ServerConnection c = conn;
+		if (c != null) {
+			c.send(Protocol.SELECT, String.valueOf(n));
+		}
+		repaint();
+	}
+
+	// 카드 i(0~2)의 화면 위치
+	private Rectangle cardRect(int i) {
+		int w = 220, h = 250, gap = 28;
+		int x0 = (getWidth() - (w * 3 + gap * 2)) / 2;
+		int y = getHeight() / 2 - h / 2 + 20;
+		return new Rectangle(x0 + i * (w + gap), y, w, h);
+	}
+
+	// (x, y)에 있는 카드 번호 1~3 (없거나 창이 닫혀 있으면 0)
+	private int cardAt(int x, int y) {
+		if (choices == null || chosen != 0) {
+			return 0;
+		}
+		for (int i = 0; i < choices.length; i++) {
+			if (cardRect(i).contains(x, y)) {
+				return i + 1;
+			}
+		}
+		return 0;
+	}
+
+	private void drawLevelUp(Graphics2D g) {
+		String[] c = choices;
+		if (c == null) {
+			return;
+		}
+		g.setColor(new Color(10, 10, 30, 170)); // 게임 화면을 어둡게
+		g.fillRect(0, 0, getWidth(), getHeight());
+
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 34));
+		String title = "레벨 업!  Lv " + levelUpLevel;
+		FontMetrics fm = g.getFontMetrics();
+		int ty = cardRect(0).y - 50;
+		g.setColor(new Color(60, 30, 80));
+		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2 + 2, ty + 2);
+		g.setColor(new Color(255, 220, 100));
+		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2, ty);
+		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		fm = g.getFontMetrics();
+		String sub = chosen == 0 ? "업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)" : "동료 선택 대기 중...";
+		g.setColor(Color.WHITE);
+		g.drawString(sub, (getWidth() - fm.stringWidth(sub)) / 2, ty + 28);
+
+		for (int i = 0; i < c.length; i++) {
+			drawCard(g, i, c[i]);
+		}
+	}
+
+	private void drawCard(Graphics2D g, int i, String code) {
+		Rectangle r = cardRect(i);
+		boolean picked = chosen == i + 1;
+		boolean dim = chosen != 0 && !picked; // 고른 뒤 나머지 카드는 흐리게
+		boolean hot = chosen == 0 && hover == i + 1;
+		int lift = hot ? 6 : 0; // 마우스를 올리면 살짝 위로
+
+		g.setColor(new Color(110, 70, 30));
+		g.fillRoundRect(r.x, r.y - lift, r.width, r.height, 22, 22);
+		g.setColor(picked || hot ? new Color(255, 205, 80) : new Color(225, 170, 60)); // 금색 테두리
+		g.fillRoundRect(r.x + 3, r.y + 3 - lift, r.width - 6, r.height - 6, 20, 20);
+		g.setColor(new Color(252, 248, 232)); // 카드 안쪽
+		g.fillRoundRect(r.x + 9, r.y + 9 - lift, r.width - 18, r.height - 18, 14, 14);
+
+		boolean weapon = Codes.isWeaponUpgrade(code);
+		int top = r.y + 9 - lift;
+		g.setColor(weapon ? new Color(240, 185, 70) : new Color(130, 170, 235)); // 위쪽 띠: 무기 / 강화
+		g.fillRoundRect(r.x + 9, top, r.width - 18, 34, 14, 14);
+		g.fillRect(r.x + 9, top + 20, r.width - 18, 14);
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+		FontMetrics fm = g.getFontMetrics();
+		String tag = (i + 1) + ".  " + (weapon ? "무기" : "강화");
+		g.setColor(Color.WHITE);
+		g.drawString(tag, r.x + 20, top + 23);
+
+		g.setColor(new Color(70, 50, 60));
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+		fm = g.getFontMetrics();
+		String name = Codes.upgradeName(code);
+		g.drawString(name, r.x + (r.width - fm.stringWidth(name)) / 2, top + 100);
+
+		// 설명은 카드 폭에 맞춰 줄을 나눈다
+		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+		fm = g.getFontMetrics();
+		int y = top + 140;
+		for (String line : wrap(Codes.upgradeDesc(code), fm, r.width - 44)) {
+			g.drawString(line, r.x + (r.width - fm.stringWidth(line)) / 2, y);
+			y += fm.getHeight() + 2;
+		}
+		if (picked) {
+			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+			fm = g.getFontMetrics();
+			String t = "선택함";
+			g.setColor(new Color(40, 150, 70));
+			g.drawString(t, r.x + (r.width - fm.stringWidth(t)) / 2, r.y + r.height - 26 - lift);
+		}
+		if (dim) {
+			g.setColor(new Color(20, 20, 40, 130));
+			g.fillRoundRect(r.x, r.y, r.width, r.height, 22, 22);
+		}
+	}
+
+	// 글자를 폭에 맞게 여러 줄로 (띄어쓰기 기준)
+	private static java.util.List<String> wrap(String text, FontMetrics fm, int width) {
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String line = "";
+		for (String word : text.split(" ")) {
+			String t = line.isEmpty() ? word : line + " " + word;
+			if (fm.stringWidth(t) > width && !line.isEmpty()) {
+				lines.add(line);
+				line = word;
+			} else {
+				line = t;
+			}
+		}
+		if (!line.isEmpty()) {
+			lines.add(line);
+		}
+		return lines;
 	}
 
 	// 수신 스레드에서 부른다
@@ -123,6 +307,15 @@ public class GamePanel extends JPanel {
 	}
 
 	private void setKey(int code, boolean pressed) {
+		if (pressed && choices != null) { // 레벨업 창이 떠 있으면 1·2·3 키로 고른다
+			if (code == KeyEvent.VK_1 || code == KeyEvent.VK_NUMPAD1) {
+				choose(1);
+			} else if (code == KeyEvent.VK_2 || code == KeyEvent.VK_NUMPAD2) {
+				choose(2);
+			} else if (code == KeyEvent.VK_3 || code == KeyEvent.VK_NUMPAD3) {
+				choose(3);
+			}
+		}
 		switch (code) {
 		case KeyEvent.VK_W:
 		case KeyEvent.VK_UP:
@@ -186,6 +379,9 @@ public class GamePanel extends JPanel {
 				drawWeapon(g, w, camX, camY);
 			}
 		}
+		for (int[] gem : s.gems) {
+			drawGem(g, gem[0] - camX, gem[1] - camY);
+		}
 		for (MonsterInfo m : s.monsters) {
 			drawMonster(g, m, camX, camY);
 		}
@@ -224,6 +420,28 @@ public class GamePanel extends JPanel {
 			g.setColor(new Color(255, 120, 120));
 			g.drawString(text, tx, ty);
 		}
+		drawLevelUp(g); // 레벨업 선택 창은 맨 위에
+	}
+
+	// 경험치 보석: 판정 크기(GEM_RADIUS, 지름 10px)대로 그리면 모양이 안 보여서 2배(20×20)로 그린다
+	// 줍는 판정은 서버가 정하므로 그림 크기와 무관하다 (docs/game-design.md 6장). 그림이 없으면 하늘색 마름모
+	private void drawGem(Graphics2D g, int sx, int sy) {
+		int r = Protocol.GEM_RADIUS * GEM_DRAW_SCALE;
+		if (offScreen(sx, sy, r)) {
+			return;
+		}
+		BufferedImage img = Assets.gem();
+		if (img != null) {
+			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+			return;
+		}
+		int d = r; // 마름모 (꼭짓점까지 r)
+		int[] xs = { sx, sx + d, sx, sx - d };
+		int[] ys = { sy - d, sy, sy + d, sy };
+		g.setColor(new Color(110, 220, 255));
+		g.fillPolygon(xs, ys, 4);
+		g.setColor(new Color(230, 250, 255));
+		g.drawPolygon(xs, ys, 4);
 	}
 
 	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
