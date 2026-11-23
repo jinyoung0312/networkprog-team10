@@ -30,6 +30,7 @@ public class GameLoop extends Thread {
 	private final Player[] players;
 	private final ArrayList<Monster> monsters = new ArrayList<>(); // 게임 루프 스레드에서만 쓴다
 	private final ArrayList<Projectile> projectiles = new ArrayList<>(); // 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Boomerang> boomerangs = new ArrayList<>(); // 날아가는 커터 부메랑 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Slash> slashes = new ArrayList<>(); // 화면에 보여 줄 소드 베기 효과 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Gem> gems = new ArrayList<>(); // 바닥에 떨어진 경험치 보석 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
@@ -208,6 +209,8 @@ public class GameLoop extends Thread {
 		fireWeapons();
 		moveProjectiles();
 		checkProjectileHits();
+		moveBoomerangs();
+		checkBoomerangHits();
 		collectGems();
 	}
 
@@ -367,7 +370,8 @@ public class GameLoop extends Thread {
 	}
 
 	// 살아 있는 플레이어의 무기가 준비되면 공격한다
-	// 투사체: 사거리 안의 가까운 몬스터부터 발 수만큼 한 발씩 쏜다. 소드: slash()
+	// 별 탄환: 사거리 안의 가까운 몬스터부터 발 수만큼 한 발씩 쏜다. 커터: 같은 방식으로 부메랑을 던진다
+	// 스파크: spark(), 소드: slash()
 	private void fireWeapons() {
 		for (Player p : players) {
 			for (Weapon w : p.getWeapons()) {
@@ -375,13 +379,62 @@ public class GameLoop extends Thread {
 				if (!p.isAlive() || !w.isReady()) {
 					continue;
 				}
-				if (w.getType() == Protocol.WEAPON_SLASH) {
+				switch (w.getType()) {
+				case Protocol.WEAPON_SLASH:
 					slash(p, w);
+					break;
+				case Protocol.WEAPON_AREA:
+					spark(p, w);
+					break;
+				case Protocol.WEAPON_BOOMERANG:
+					// 목표가 없으면 던지지 않고 준비 상태로 기다린다
+					for (Monster target : nearestMonsters(p.getX(), p.getY(), w.getRange(), w.getShots())) {
+						boomerangs.add(w.throwBoomerang(p, target.getX(), target.getY()));
+					}
+					break;
+				default:
+					// 목표가 없으면 쏘지 않고 준비 상태로 기다린다
+					for (Monster target : nearestMonsters(p.getX(), p.getY(), w.getRange(), w.getShots())) {
+						projectiles.add(w.fire(p.getId(), p.getX(), p.getY(), target.getX(), target.getY()));
+					}
+				}
+			}
+		}
+	}
+
+	// 스파크: 커비 주변 원에 닿은 몬스터 모두에게 피해. 몬스터가 없어도 간격마다 돈다
+	private void spark(Player p, Weapon w) {
+		w.startCooldown();
+		int r = w.getRadius();
+		int damage = w.getDamage();
+		Iterator<Monster> it = monsters.iterator();
+		while (it.hasNext()) {
+			Monster m = it.next();
+			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && m.takeDamage(damage)) {
+				it.remove();
+				onMonsterKilled(m);
+			}
+		}
+	}
+
+	// 부메랑을 움직이고, 돌아왔거나 던진 플레이어가 쓰러진 것은 없앤다
+	private void moveBoomerangs() {
+		boomerangs.removeIf(Boomerang::move);
+	}
+
+	// 부메랑은 관통한다. 닿은 몬스터 모두에게 피해를 주되, 같은 몬스터는 가는 길·오는 길에 한 번씩만
+	private void checkBoomerangHits() {
+		for (Boomerang b : boomerangs) {
+			Iterator<Monster> it = monsters.iterator();
+			while (it.hasNext()) {
+				Monster m = it.next();
+				if (!b.canHit(m) || !touching(b.getX(), b.getY(), b.getRadius(), m.getX(), m.getY(), m.getRadius())) {
 					continue;
 				}
-				// 목표가 없으면 쏘지 않고 준비 상태로 기다린다
-				for (Monster target : nearestMonsters(p.getX(), p.getY(), w.getRange(), w.getShots())) {
-					projectiles.add(w.fire(p.getId(), p.getX(), p.getY(), target.getX(), target.getY()));
+				b.onHit(m);
+				if (m.takeDamage(b.getDamage())) {
+					it.remove();
+					onMonsterKilled(m);
 				}
 			}
 		}
@@ -404,7 +457,7 @@ public class GameLoop extends Thread {
 		if (dirX == 0 && dirY == 0) { // 몬스터가 바로 위에 있으면 오른쪽으로
 			dirX = 1;
 		}
-		w.slash();
+		w.startCooldown();
 		int r = w.getRadius();
 		boolean full = w.isFullCircle();
 		int damage = w.getDamage();
@@ -553,8 +606,24 @@ public class GameLoop extends Thread {
 		for (Projectile pr : projectiles) {
 			sb.append(Protocol.SEP_ITEM).append(pr.toState());
 		}
+		for (Boomerang b : boomerangs) {
+			sb.append(Protocol.SEP_ITEM).append(b.toState());
+		}
 		for (Slash s : slashes) {
 			sb.append(Protocol.SEP_ITEM).append(s.toState());
+		}
+		// 스파크: 살아 있는 동안 매 틱 커비 위치에 원을 보낸다 (W,3,x,y,반지름,0)
+		for (Player p : players) {
+			if (!p.isAlive()) {
+				continue;
+			}
+			for (Weapon w : p.getWeapons()) {
+				if (w.getType() == Protocol.WEAPON_AREA) {
+					sb.append(Protocol.SEP_ITEM).append(Protocol.ITEM_WEAPON).append(v).append(Protocol.WEAPON_AREA).append(v)
+							.append(Math.round(p.getX())).append(v).append(Math.round(p.getY())).append(v)
+							.append(w.getRadius()).append(v).append(0);
+				}
+			}
 		}
 		for (Gem g : gems) {
 			sb.append(Protocol.SEP_ITEM).append(g.toState());

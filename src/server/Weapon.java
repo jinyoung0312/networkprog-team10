@@ -22,11 +22,17 @@ public class Weapon {
 	private int powerCount = 0; // 플레이어의 U_POWER 횟수
 	private int hasteCount = 0; // 플레이어의 U_HASTE 횟수
 
-	// 투사체(별 탄환)만 쓰는 값
-	private double speed; // 투사체가 한 틱에 가는 거리(px)
+	// 별 탄환·커터가 쓰는 값
+	private double speed; // 투사체·부메랑이 한 틱에 가는 거리(px)
+	private int shots = 1; // 한 번에 쏘는(던지는) 수 (가까운 몬스터부터 하나씩)
+
+	// 별 탄환만 쓰는 값
 	private int lifeTicks; // 투사체가 사라지기까지의 틱 (사거리 = speed × lifeTicks)
-	private int shots = 1; // 한 번에 쏘는 발 수 (가까운 몬스터부터 한 발씩)
 	private int pierce = 1; // 한 발이 맞힐 수 있는 몬스터 수
+
+	// 커터만 쓰는 값
+	private int reach; // 부메랑 사거리(px). 이 안에 몬스터가 있을 때만 던지고, 이만큼 날아간 뒤 돌아온다
+	private int outCount = 0; // 아직 돌아오지 않은 부메랑 수. 0이 아니면 던지지 않는다
 
 	// 소드만 쓰는 값
 	public static final int SLASH_FIND_RANGE = 160; // 이 안의 가장 가까운 몬스터 쪽으로 벤다
@@ -35,12 +41,24 @@ public class Weapon {
 	public Weapon(int type) {
 		this.type = type;
 		switch (type) {
+		case Protocol.WEAPON_BOOMERANG:
+			baseInterval = 15; // 돌아온 뒤 0.5초 후 다시 던진다
+			baseDamage = 6;
+			radius = 12;
+			speed = 9.0;
+			reach = 220;
+			break;
+		case Protocol.WEAPON_AREA:
+			baseInterval = 15; // 0.5초마다
+			baseDamage = 3;
+			radius = 60; // 커비 주변 원
+			break;
 		case Protocol.WEAPON_SLASH:
 			baseInterval = 36; // 1.2초마다
 			baseDamage = 10;
 			radius = 80; // 커비 중심에서 80px 안
 			break;
-		default: // 투사체 (부메랑·범위 공격은 아직 없다)
+		default: // 별 탄환
 			baseInterval = 20; // 약 0.67초마다
 			baseDamage = 5; // 기본 몬스터(체력 10)는 2번 맞으면 죽는다
 			radius = 6;
@@ -67,11 +85,18 @@ public class Weapon {
 			return;
 		}
 		level++;
-		if (type == Protocol.WEAPON_SLASH) {
+		switch (type) {
+		case Protocol.WEAPON_BOOMERANG:
+			levelUpBoomerang();
+			return;
+		case Protocol.WEAPON_AREA:
+			levelUpArea();
+			return;
+		case Protocol.WEAPON_SLASH:
 			levelUpSlash();
 			return;
 		}
-		switch (level) { // 투사체
+		switch (level) { // 별 탄환
 		case 2:
 			baseDamage += 2;
 			break;
@@ -84,6 +109,41 @@ public class Weapon {
 		case 5:
 			baseDamage += 3;
 			pierce = 2; // 한 발이 2마리까지 관통
+			break;
+		}
+	}
+
+	// 커터 레벨별 강화
+	private void levelUpBoomerang() {
+		switch (level) {
+		case 2:
+			baseDamage += 2;
+			break;
+		case 3:
+			reach += 60; // 사거리 220 → 280
+			break;
+		case 4:
+			shots = 2; // 가까운 두 마리 쪽으로 하나씩
+			break;
+		case 5:
+			radius += 6;
+			baseDamage += 3;
+			break;
+		}
+	}
+
+	// 스파크 레벨별 강화
+	private void levelUpArea() {
+		switch (level) {
+		case 2:
+		case 4:
+			radius += 10;
+			break;
+		case 3:
+			baseDamage += 1;
+			break;
+		case 5:
+			baseInterval = (int) Math.round(baseInterval * 0.7); // 공격 간격 -30% (15 → 11틱)
 			break;
 		}
 	}
@@ -126,10 +186,20 @@ public class Weapon {
 		return shots;
 	}
 
-	// 투사체: 사거리(px). 이 안에 몬스터가 있을 때만 쏜다
+	// 별 탄환·커터: 사거리(px). 이 안에 몬스터가 있을 때만 쏜다(던진다)
 	// 소드: 방향을 찾는 거리(px). 이 안에 몬스터가 없어도 바라보는 쪽으로 벤다
+	// 스파크: 원의 반지름
 	public double getRange() {
-		return type == Protocol.WEAPON_SLASH ? SLASH_FIND_RANGE : speed * lifeTicks;
+		switch (type) {
+		case Protocol.WEAPON_BOOMERANG:
+			return reach;
+		case Protocol.WEAPON_AREA:
+			return radius;
+		case Protocol.WEAPON_SLASH:
+			return SLASH_FIND_RANGE;
+		default:
+			return speed * lifeTicks;
+		}
 	}
 
 	public int getRadius() {
@@ -140,8 +210,8 @@ public class Weapon {
 		return fullCircle;
 	}
 
-	// 소드를 벨 때 부른다. 다음 공격까지 기다리게 한다 (피해 판정은 게임 루프가 한다)
-	public void slash() {
+	// 소드·스파크가 공격할 때 부른다. 다음 공격까지 기다리게 한다 (피해 판정은 게임 루프가 한다)
+	public void startCooldown() {
 		timer = getInterval();
 	}
 
@@ -152,8 +222,33 @@ public class Weapon {
 		}
 	}
 
+	// 공격할 수 있는지. 커터는 던진 부메랑이 모두 돌아온 뒤 기다리는 시간까지 지나야 한다
 	public boolean isReady() {
-		return timer == 0;
+		return timer == 0 && outCount == 0;
+	}
+
+	// (x, y)에서 목표 쪽으로 부메랑 하나를 던진다. 한 번에 여러 개를 던질 때는 목표마다 부른다
+	// 기다리는 시간은 모두 돌아왔을 때(onBoomerangBack) 시작한다
+	public Boomerang throwBoomerang(Player owner, double tx, double ty) {
+		double dx = tx - owner.getX(), dy = ty - owner.getY();
+		double dist = Math.sqrt(dx * dx + dy * dy);
+		if (dist < 1) { // 목표가 바로 위에 있으면 오른쪽으로 던진다
+			dx = 1;
+			dy = 0;
+			dist = 1;
+		}
+		outCount++;
+		return new Boomerang(owner, this, dx / dist, dy / dist, speed, reach, radius, getDamage());
+	}
+
+	// 부메랑이 돌아왔거나 사라졌을 때 Boomerang이 부른다. 모두 돌아오면 다시 던질 때까지 기다리기 시작한다
+	public void onBoomerangBack() {
+		if (outCount > 0) {
+			outCount--;
+		}
+		if (outCount == 0) {
+			timer = getInterval();
+		}
 	}
 
 	// (x, y)에서 목표 쪽으로 투사체 한 발을 만들고 다음 공격까지 기다리게 한다
