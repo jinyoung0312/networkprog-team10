@@ -33,6 +33,8 @@ public class GamePanel extends JPanel {
 	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
 	private static final int HIT_FLASH_MS = 250; // 피격 효과 표시 시간
 	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
+	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
+	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
 	private static final int TILE = 64; // 바닥 격자/타일 크기
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -55,6 +57,13 @@ public class GamePanel extends JPanel {
 	private int lastDx = 0, lastDy = 0; // 마지막으로 보낸 INPUT
 
 	private final Timer repaintTimer = new Timer(16, e -> repaint()); // 약 60fps로 다시 그리기
+
+	// 소드 베기: 각도별로 처음 보인 시각 (그 뒤 0.2초 동안 흐려지게). 화면 스레드에서만 쓴다
+	private final java.util.Map<Integer, Long> slashStart = new java.util.HashMap<>();
+
+	// 결과 창 (GAMEOVER). null이면 닫혀 있음. 화면 스레드에서만 쓴다
+	private String[] result = null; // {결과, 생존시간, 처치수, 레벨}
+	private Runnable onToLobby = () -> { };
 
 	// 레벨업 선택 창 (화면 스레드에서만 읽고 쓴다)
 	private String[] choices = null; // LEVELUP으로 받은 후보 3개. null이면 창이 닫혀 있음
@@ -91,6 +100,12 @@ public class GamePanel extends JPanel {
 			@Override
 			public void mousePressed(MouseEvent e) {
 				requestFocusInWindow();
+				if (result != null) {
+					if (lobbyButtonRect().contains(e.getX(), e.getY())) {
+						onToLobby.run();
+					}
+					return;
+				}
 				int c = cardAt(e.getX(), e.getY());
 				if (c > 0) {
 					choose(c);
@@ -132,6 +147,100 @@ public class GamePanel extends JPanel {
 		conn = null;
 		state = null;
 		choices = null;
+		result = null;
+		slashStart.clear();
+	}
+
+	// ----- 결과 창 (GAMEOVER) -----
+
+	// 결과 창에서 "로비로"를 눌렀을 때 할 일 (GameClient가 정한다)
+	public void setOnToLobby(Runnable r) {
+		onToLobby = r;
+	}
+
+	// GAMEOVER를 받았을 때 (화면 스레드). data 예: "CLEAR,600,812,19"
+	public void showResult(String data) {
+		String[] v = data.split(Protocol.SEP_VALUE);
+		if (v.length >= 4) {
+			result = v;
+			choices = null; // 혹시 열려 있던 레벨업 창은 닫는다
+			up = down = left = right = false;
+			sendInputIfChanged(); // 멈춰 있게
+			repaint();
+		}
+	}
+
+	private Rectangle resultBox() {
+		int w = 440, h = 300;
+		return new Rectangle((getWidth() - w) / 2, (getHeight() - h) / 2, w, h);
+	}
+
+	private Rectangle lobbyButtonRect() {
+		Rectangle b = resultBox();
+		return new Rectangle(b.x + b.width / 2 - 90, b.y + b.height - 70, 180, 46);
+	}
+
+	private void drawResult(Graphics2D g) {
+		String[] v = result;
+		if (v == null) {
+			return;
+		}
+		boolean clear = v[0].trim().equals(Protocol.RESULT_CLEAR);
+		g.setColor(new Color(10, 10, 30, 180));
+		g.fillRect(0, 0, getWidth(), getHeight());
+
+		Rectangle b = resultBox();
+		g.setColor(new Color(110, 70, 30));
+		g.fillRoundRect(b.x, b.y, b.width, b.height, 26, 26);
+		g.setColor(new Color(240, 185, 70));
+		g.fillRoundRect(b.x + 4, b.y + 4, b.width - 8, b.height - 8, 24, 24);
+		g.setColor(new Color(252, 248, 232));
+		g.fillRoundRect(b.x + 11, b.y + 11, b.width - 22, b.height - 22, 18, 18);
+
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 40));
+		FontMetrics fm = g.getFontMetrics();
+		String title = clear ? "클리어!" : "게임 오버";
+		g.setColor(clear ? new Color(40, 150, 70) : new Color(200, 60, 60));
+		g.drawString(title, b.x + (b.width - fm.stringWidth(title)) / 2, b.y + 72);
+		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		fm = g.getFontMetrics();
+		String sub = clear ? "10분을 버텨 냈어요" : "두 명 모두 쓰러졌어요";
+		g.setColor(new Color(120, 100, 100));
+		g.drawString(sub, b.x + (b.width - fm.stringWidth(sub)) / 2, b.y + 98);
+
+		String[][] rows = { { "생존 시간", timeText(v[1]) }, { "처치 수", v[2].trim() + "마리" }, { "도달 레벨", "Lv " + v[3].trim() } };
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 19));
+		fm = g.getFontMetrics();
+		for (int i = 0; i < rows.length; i++) {
+			int y = b.y + 140 + i * 30;
+			g.setColor(new Color(110, 90, 90));
+			g.drawString(rows[i][0], b.x + 110, y);
+			g.setColor(new Color(70, 50, 60));
+			g.drawString(rows[i][1], b.x + b.width - 110 - fm.stringWidth(rows[i][1]), y);
+		}
+
+		Rectangle r = lobbyButtonRect();
+		g.setColor(new Color(60, 40, 70));
+		g.fillRoundRect(r.x, r.y, r.width, r.height, 20, 20);
+		g.setColor(new Color(245, 190, 70));
+		g.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 18, 18);
+		g.setColor(new Color(250, 175, 200));
+		g.fillRoundRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10, 14, 14);
+		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+		fm = g.getFontMetrics();
+		String t = "로비로";
+		g.setColor(new Color(60, 30, 70));
+		g.drawString(t, r.x + (r.width - fm.stringWidth(t)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 3);
+	}
+
+	// 초 → 분:초
+	private static String timeText(String sec) {
+		try {
+			int t = Integer.parseInt(sec.trim());
+			return String.format("%d:%02d", t / 60, t % 60);
+		} catch (NumberFormatException e) {
+			return sec;
+		}
 	}
 
 	// ----- 레벨업 선택 창 -----
@@ -307,6 +416,12 @@ public class GamePanel extends JPanel {
 	}
 
 	private void setKey(int code, boolean pressed) {
+		if (result != null) { // 결과 창이 떠 있으면 엔터로 로비, 이동 키는 무시
+			if (pressed && code == KeyEvent.VK_ENTER) {
+				onToLobby.run();
+			}
+			return;
+		}
 		if (pressed && choices != null) { // 레벨업 창이 떠 있으면 1·2·3 키로 고른다
 			if (code == KeyEvent.VK_1 || code == KeyEvent.VK_NUMPAD1) {
 				choose(1);
@@ -382,8 +497,9 @@ public class GamePanel extends JPanel {
 		for (int[] gem : s.gems) {
 			drawGem(g, gem[0] - camX, gem[1] - camY);
 		}
+		updateSlashTimes(s);
 		for (MonsterInfo m : s.monsters) {
-			drawMonster(g, m, camX, camY);
+			drawMonster(g, m, camX, camY, s);
 		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
@@ -421,6 +537,20 @@ public class GamePanel extends JPanel {
 			g.drawString(text, tx, ty);
 		}
 		drawLevelUp(g); // 레벨업 선택 창은 맨 위에
+		drawResult(g); // 결과 창은 그보다 위에
+	}
+
+	// 소드 베기(W,4)가 처음 보인 시각을 각도별로 기록하고, 사라진 것은 지운다
+	private void updateSlashTimes(GameState s) {
+		long now = System.currentTimeMillis();
+		java.util.Set<Integer> seen = new java.util.HashSet<>();
+		for (WeaponInfo w : s.weapons) {
+			if (w.type == Protocol.WEAPON_SLASH) {
+				seen.add(w.angle);
+				slashStart.putIfAbsent(w.angle, now);
+			}
+		}
+		slashStart.keySet().retainAll(seen);
 	}
 
 	// 경험치 보석: 판정 크기(GEM_RADIUS, 지름 10px)대로 그리면 모양이 안 보여서 2배(20×20)로 그린다
@@ -444,12 +574,35 @@ public class GamePanel extends JPanel {
 		g.drawPolygon(xs, ys, 4);
 	}
 
+	// 소드 베기: W 항목의 각도(0 = 오른쪽, 90 = 아래, 시계 방향)로 돌려 그리고, 처음 보인 뒤 0.2초 동안 흐려지게 한다
+	// 그림(weapon_4.png)은 오른쪽(0°)을 향한 반원이다. 그림이 없으면 반투명 흰 반원
+	private void drawSlash(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
+		long start = slashStart.getOrDefault(w.angle, System.currentTimeMillis());
+		float alpha = 1f - (System.currentTimeMillis() - start) / (float) SLASH_FADE_MS;
+		alpha = Math.max(0.15f, Math.min(1f, alpha));
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+		BufferedImage img = Assets.weapon(Protocol.WEAPON_SLASH);
+		if (img != null) {
+			g2.rotate(Math.toRadians(w.angle), sx, sy); // 화면은 y가 아래로 커서 양수 회전이 시계 방향
+			g2.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+		} else {
+			// fillArc의 각도는 반시계 방향이라 부호를 뒤집는다. 벤 방향 좌우 90°
+			g2.setColor(new Color(255, 255, 255, 150));
+			g2.fillArc(sx - r, sy - r, r * 2, r * 2, -w.angle - 90, 180);
+			g2.setColor(new Color(255, 255, 255, 230));
+			g2.setStroke(new BasicStroke(3));
+			g2.drawArc(sx - r, sy - r, r * 2, r * 2, -w.angle - 90, 180);
+		}
+		g2.dispose();
+	}
+
 	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
 	private boolean offScreen(int sx, int sy, int r) {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
 
-	private void drawMonster(Graphics2D g, MonsterInfo m, int camX, int camY) {
+	private void drawMonster(Graphics2D g, MonsterInfo m, int camX, int camY, GameState s) {
 		int r = Protocol.monsterRadius(m.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
 		int sx = m.x - camX;
 		int sy = m.y - camY;
@@ -458,14 +611,42 @@ public class GamePanel extends JPanel {
 		}
 		BufferedImage img = Assets.monster(m.type);
 		if (img != null) {
-			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+			// M 항목에는 방향이 없어서, 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, game-design 2-3)
+			if (m.hit) {
+				img = Assets.white(img); // 방금 맞았으면 하얀 실루엣 (피격 값은 3틱 동안 1)
+			}
+			if (facesLeft(m, s)) {
+				g.drawImage(img, sx + r, sy - r, -r * 2, r * 2, null);
+			} else {
+				g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+			}
 			return;
 		}
 		Color c = (m.type >= 1 && m.type <= MONSTER_COLORS.length) ? MONSTER_COLORS[m.type - 1] : MONSTER_COLORS[0];
+		if (m.hit) {
+			c = Color.WHITE; // 그림이 없으면 흰 도형으로 깜빡임
+		}
 		g.setColor(c);
 		g.fillOval(sx - r, sy - r, r * 2, r * 2);
 		g.setColor(c.darker());
 		g.drawOval(sx - r, sy - r, r * 2, r * 2);
+	}
+
+	// 이 몬스터에서 가장 가까운 살아 있는 플레이어가 왼쪽에 있으면 true (그림은 오른쪽을 봄)
+	private static boolean facesLeft(MonsterInfo m, GameState s) {
+		PlayerInfo near = null;
+		long best = Long.MAX_VALUE;
+		for (PlayerInfo p : s.players) {
+			if (p.down) {
+				continue;
+			}
+			long dx = p.x - m.x, dy = p.y - m.y;
+			if (dx * dx + dy * dy < best) {
+				best = dx * dx + dy * dy;
+				near = p;
+			}
+		}
+		return near != null && near.x < m.x;
 	}
 
 	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY) {
@@ -482,16 +663,29 @@ public class GamePanel extends JPanel {
 			g.drawOval(sx - r, sy - r, r * 2, r * 2);
 			return;
 		}
-		if (w.type == Protocol.WEAPON_SLASH && Assets.weapon(w.type) == null) {
-			// 소드: 그림이 없으면 각도 쪽을 향한 반투명 흰 반원 (화면 y가 아래로 커서 각도 부호를 뒤집는다)
-			// TODO: 12주차 P1 - 그림을 각도만큼 돌려 그리고 0.2초 동안 점점 투명하게
-			g.setColor(new Color(255, 255, 255, 110));
-			g.fillArc(sx - r, sy - r, r * 2, r * 2, -w.angle - 90, 180);
+		if (w.type == Protocol.WEAPON_SLASH) {
+			drawSlash(g, w, sx, sy, r);
 			return;
 		}
 		BufferedImage img = Assets.weapon(w.type);
+		if (w.type == Protocol.WEAPON_BOOMERANG) { // 커터: 날아가는 동안 빙글빙글 돈다 (한 바퀴 0.3초)
+			double spin = (System.currentTimeMillis() % CUTTER_SPIN_MS) * 2 * Math.PI / CUTTER_SPIN_MS;
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.rotate(spin, sx, sy);
+			if (img != null) {
+				g2.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+			} else { // 그림이 없으면 십자 모양 칼날 (돌아가는 게 보이게)
+				g2.setColor(new Color(200, 220, 235));
+				g2.fillRoundRect(sx - r, sy - r / 3, r * 2, r * 2 / 3, 6, 6);
+				g2.fillRoundRect(sx - r / 3, sy - r, r * 2 / 3, r * 2, 6, 6);
+				g2.setColor(new Color(120, 140, 160));
+				g2.drawRoundRect(sx - r, sy - r / 3, r * 2, r * 2 / 3, 6, 6);
+			}
+			g2.dispose();
+			return;
+		}
 		if (img != null) {
-			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null); // TODO: 커터 회전(P2), 소드 각도(P1)
+			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
 			return;
 		}
 		g.setColor(w.type == Protocol.WEAPON_BOOMERANG ? new Color(200, 220, 235) : new Color(255, 245, 160));
