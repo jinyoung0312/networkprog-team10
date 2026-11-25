@@ -36,6 +36,10 @@ public class Protocol {
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
 	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨 (서버 → 모두)
 
+	// 메시지 종류 (랭킹)
+	public static final String RANK_REQ = "RANK_REQ"; // 랭킹 요청 (클라이언트 → 서버, 로비에서만)
+	public static final String RANK = "RANK"; // 랭킹 목록 순위,팀,결과,생존시간,처치수;… (서버 → 요청자)
+
 	// GAMEOVER 결과
 	public static final String RESULT_CLEAR = "CLEAR"; // 제한 시간을 버팀
 	public static final String RESULT_FAIL = "FAIL"; // 두 명 모두 쓰러짐

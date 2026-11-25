@@ -111,10 +111,26 @@ public class GameServer {
 
 	// 게임이 정상적으로 끝났을 때(클리어·게임 오버) 게임 루프가 부른다
 	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다 (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
-	public void endGame(String gameoverMsg) {
-		WriteAll(gameoverMsg);
-		// TODO: 13주차 RankingStore에 기록 저장
+	// result: CLEAR/FAIL, timeSec: 생존 시간(초), kills: 팀 처치 수, level: 도달 레벨
+	public void endGame(String result, int timeSec, int kills, int level) {
+		String v = Protocol.SEP_VALUE;
+		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level;
+		System.out.println("게임 종료: " + msg);
+		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨
+		// TODO: 13주차 RankingStore에 기록 저장 (채민우가 RankingStore를 만들면 주석을 푼다)
+		// ranking.addRecord(userName(1), userName(2), result, timeSec, kills, level);
 		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
+	}
+
+	// 이 플레이어 ID의 닉네임 (접속해 있지 않으면 빈 문자열). 기록 저장에 쓴다
+	private String userName(int playerId) {
+		UserService[] users = UserVec.toArray(new UserService[0]);
+		for (UserService u : users) {
+			if (u.getPlayerId() == playerId) {
+				return u.getUserName();
+			}
+		}
+		return "";
 	}
 
 	// 접속한 모든 플레이어에게 메시지 전송 (게임 루프의 STATE 전송 등에서 사용)
@@ -252,6 +268,14 @@ public class GameServer {
 						}
 						break;
 					}
+					case Protocol.RANK_REQ: // 랭킹 요청 → 참가(JOIN_OK)한 플레이어에게만 RANK로 답장
+						if (getPlayerId() > 0) {
+							// TODO: 13주차 RankingStore를 만들면 ranking.topRanks()로 바꾼다. 지금은 기록 없음(RANK|)
+							WriteOne(Protocol.RANK + Protocol.SEP_TYPE + "");
+						} else {
+							System.out.println("참가 전이라 RANK_REQ 무시");
+						}
+						break;
 					case Protocol.QUIT: // 나가기
 						logout();
 						return; // 소켓을 닫았으므로 수신 스레드 종료

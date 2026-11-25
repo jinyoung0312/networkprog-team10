@@ -194,16 +194,13 @@ public class GameLoop extends Thread {
 		return Protocol.RESULT_FAIL;
 	}
 
-	// 게임을 끝낸다: GAMEOVER|결과,생존시간,처치수,레벨 을 보내고 로비로 되돌린다
+	// 게임을 끝낸다: 결과·생존시간·처치수·레벨을 서버에 넘기면 GAMEOVER 전송, 기록 저장, 로비 복귀를 한다
 	private void finish(String result) {
 		// 먼저 멈춘 상태로 만든다. 로비에서 바로 다시 준비해도 startGame()이 "이미 게임 중"으로 막지 않도록
 		running = false;
 		long elapsedMs = TIME_LIMIT_SEC * 1000L - Math.max(remainMs, 0);
 		int survived = (int) Math.min(TIME_LIMIT_SEC, elapsedMs / 1000); // 생존 시간(초)
-		String v = Protocol.SEP_VALUE;
-		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + survived + v + kills + v + level;
-		System.out.println("게임 종료: " + msg);
-		server.endGame(msg);
+		server.endGame(result, survived, kills, level);
 	}
 
 	// 한 틱 갱신

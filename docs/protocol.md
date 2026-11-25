@@ -155,7 +155,7 @@ TCP는 보낸 데이터가 순서대로 빠짐없이 도착하는 것을 보장�
 
 현재 들어 있는 상수:
 - 기본: `PORT`(30000), `TICK_MS`(33, 초당 약 30회), `SEP_TYPE`(`|`), `SEP_ITEM`(`;`), `SEP_VALUE`(`,`)
-- 메시지 종류: `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `QUIT`, `LOBBY`, `READY`, `READY_FAIL`, `START`, `INPUT`, `STATE`, `LEVELUP`, `SELECT`, `RESUME`, `GAMEOVER`
+- 메시지 종류: `JOIN`, `JOIN_OK`, `JOIN_FAIL`, `QUIT`, `LOBBY`, `READY`, `READY_FAIL`, `START`, `INPUT`, `STATE`, `LEVELUP`, `SELECT`, `RESUME`, `GAMEOVER`, `RANK_REQ`, `RANK`
 - 거절 사유: JOIN_FAIL `FAIL_FULL`(`FULL`), READY_FAIL `FAIL_DUPLICATE`(`DUPLICATE`)·`FAIL_BAD_NAME`(`BAD_NAME`)·`FAIL_COLOR_TAKEN`(`COLOR_TAKEN`)
 - `GAMEOVER` 결과: `RESULT_CLEAR`(`CLEAR`), `RESULT_FAIL`(`FAIL`)
 - 캐릭터(색) 코드: `CHAR_1`(`C1`), `CHAR_2`(`C2`), `CHAR_3`(`C3`), `CHAR_4`(`C4`)
@@ -167,7 +167,7 @@ TCP는 보낸 데이터가 순서대로 빠짐없이 도착하는 것을 보장�
 - 크기(반지름, px): `PLAYER_RADIUS`(16), `monsterRadius(종류)`(기본 16, 빠름 12, 튼튼함 22, 돌진 16), `GEM_RADIUS`(5). 서버 충돌 판정과 클라이언트 그리기가 같은 값을 쓴다(지름 = 반지름×2). 무기는 업그레이드로 크기가 바뀌므로 상수 없이 `W` 항목의 반지름을 쓴다
 
 이름과 값은 정해 두었고, 구현할 때 추가하는 상수:
-- 메시지 종류: `RANK_REQ`, `RANK`, `PARTNER_LEFT` (13주차), (P3) `PING`, `QUICK`. 상수 이름은 메시지 종류 문자열과 같다
+- 메시지 종류: `PARTNER_LEFT` (13주차), (P3) `PING`, `QUICK`. 상수 이름은 메시지 종류 문자열과 같다
 - (P3) 무기 종류 번호 `WEAPON_FLAME`(5, 불 뿜기)·`WEAPON_FREEZE`(6, 냉기), 업그레이드 코드 `W_FLAME`·`W_FREEZE`, STATE 항목 `ITEM_BOSS`(`B`)
 
 그 밖의 값(`QUICK`의 `HELP`/`COME`/`OK` 등)은 그 메시지를 구현할 때 추가한다. 코드 표(캐릭터, 업그레이드, 몬스터 종류, 무기 종류)가 게임에서 무엇을 뜻하는지와 그 수치는 `docs/game-design.md`를 따른다.

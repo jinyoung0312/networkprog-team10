@@ -72,12 +72,14 @@ javac -encoding UTF-8 -d bin (Get-ChildItem -Recurse src -Filter *.java).FullNam
 | `setUserName(String name)`, `getUserName()` | `UserService` (윤진영) | `LobbyManager`가 `set`, 서버 로그·랭킹 저장이 `get` | `READY`에서 닉네임이 확정되면 넣는다. 캐릭터(색)와 준비 여부는 `LobbyManager`가 보관한다 |
 | `String getColor(int playerId)`, `int getWeapon(int playerId)` | `LobbyManager` (채민우) | 게임 쪽 (`startGame()` 안) | 게임을 시작할 때 각 플레이어의 색(`C1`~)과 시작 무기 종류 번호를 읽는다. `synchronized`이며, `startGame()`이 `onReady` 안에서 불리므로 같은 스레드에서 불러도 막히지 않는다 (`docs/game-design.md` 12장) |
 | `onGameEnd()` | `LobbyManager` (채민우) | 게임 쪽 | 게임이 정상적으로 끝났을 때(클리어·게임 오버) `GAMEOVER`를 보낸 뒤 부른다. 두 명의 준비를 0으로 되돌리고 모두에게 `LOBBY`를 보낸다. 게임 중 한 명이 나간 경우는 `onLeave`가 준비 해제와 `LOBBY`를 맡으므로 부르지 않는다 (12주차) |
+| `addRecord(String name1, String name2, String result, int timeSec, int kills, int level)` | `RankingStore` (채민우) | `GameServer.endGame()` (게임 루프 스레드) | `GAMEOVER`를 보낸 직후. `name1`·`name2`는 플레이어 1·2의 닉네임, `result`는 `CLEAR`/`FAIL`. 게임 중 이탈로 끝난 게임은 저장하지 않는다. `topRanks()`와 다른 스레드에서 불리므로 둘 다 `synchronized` (13주차) |
+| `String topRanks()` | `RankingStore` (채민우) | `UserService` (`RANK_REQ` 분기) | 참가한 플레이어가 `RANK_REQ`를 보냈을 때. 상위 10개를 `RANK` 메시지의 데이터 부분(`RANK\|` 뒤) 형식으로 돌려주고, 기록이 없으면 빈 문자열 (13주차) |
 
 - `UserService`는 메시지 종류만 보고 해당 메서드로 넘긴다. 데이터 부분을 나누는 일은 받는 쪽이 한다.
 - 받는 쪽은 넘겨받은 `UserService`의 `WriteOne()`으로 답장하고, 모두에게 보낼 때는 `GameServer`의 `WriteAll()`을 쓴다.
 - 이름 규칙: 수업 예제에서 온 이름(`UserVec`, `UserService`, `WriteOne`, `WriteAll`)은 그대로 두고, 새로 만드는 메서드는 Java 관례대로 소문자로 시작한다(`onJoin`, `startGame`).
 - 각자 자기 쪽 메서드를 먼저 빈 메서드로 만들어 커밋해 두면, 상대가 내용을 만들기 전에도 컴파일하며 작업할 수 있다.
-- `RankingStore` 호출(`RANK_REQ` 처리, 게임 종료 시 기록 저장)은 13주차 전에 같은 방식으로 정한다.
+- `RankingStore`는 `LobbyManager`처럼 `GameServer`가 한 번 만들어 들고 있는 것을 제안해 두었다(정적 메서드로 할지 팀원과 확정할 것).
 
 ## 그림 리소스 (교체 가능하게 유지)
 
