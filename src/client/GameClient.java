@@ -47,7 +47,9 @@ public class GameClient extends JFrame implements MessageListener {
 
 	public GameClient() {
 		super("네트워크프로그래밍 10조");
-		connectPanel = new ConnectPanel(this::connect, () -> showRanking(SCREEN_CONNECT), this::dispose);
+		// 랭킹은 서버에 기록이 있어서 접속한 뒤 로비에서만 본다. 타이틀의 랭킹 버튼은 안내만 띄운다
+		connectPanel = new ConnectPanel(this::connect, this::rankingFromTitle, this::dispose);
+		gamePanel.setOnToLobby(this::backToLobby);
 		lobbyPanel.setOnRanking(() -> showRanking(SCREEN_LOBBY));
 		root.add(connectPanel, SCREEN_CONNECT);
 		root.add(lobbyPanel, SCREEN_LOBBY);
@@ -75,8 +77,13 @@ public class GameClient extends JFrame implements MessageListener {
 		});
 	}
 
-	// 랭킹 화면 보여 주기. back: 뒤로 버튼을 누르면 돌아갈 화면 (타이틀 또는 로비)
-	// TODO: 13주차 RANK_REQ를 보내고 RANK를 받아 rankingPanel.setRanks()로 채우기 (타이틀에서 볼 때 방법은 팀원과 정하기)
+	// 타이틀의 랭킹 버튼: 접속 전이라 기록을 받을 수 없어서 안내만 띄운다
+	private void rankingFromTitle() {
+		connectPanel.setStatus("랭킹은 플레이로 접속한 뒤 로비에서 볼 수 있어요");
+	}
+
+	// 랭킹 화면 보여 주기 (로비에서). back: 뒤로 버튼을 누르면 돌아갈 화면
+	// TODO: 13주차 RANK_REQ를 보내고 RANK를 받아 rankingPanel.setRanks()로 채우기
 	private void showRanking(String back) {
 		rankingPanel.setMessage("아직 기록이 없어요", "랭킹은 13주차에 서버와 연결돼요");
 		rankingPanel.setOnBack(() -> cards.show(root, back));
@@ -160,12 +167,22 @@ public class GameClient extends JFrame implements MessageListener {
 		case Protocol.RESUME: // 두 명 모두 골랐음 → 창 닫기
 			SwingUtilities.invokeLater(gamePanel::hideLevelUp);
 			break;
+		case Protocol.GAMEOVER: // GAMEOVER|결과,생존시간,처치수,레벨 → 결과 창 (바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
+			SwingUtilities.invokeLater(() -> gamePanel.showResult(data));
+			break;
 		case Protocol.STATE:
 			gamePanel.setState(GameState.parse(data)); // 다 만든 뒤 통째로 바꿔 끼운다
 			break;
 		default:
 			System.out.println("처리하지 않는 메시지: " + type);
 		}
+	}
+
+	// 결과 창에서 "로비로"를 눌렀을 때 (화면 스레드). 서버는 이미 로비 상태이고, 마지막 LOBBY로 로비 화면이 갱신돼 있다
+	private void backToLobby() {
+		gamePanel.stopGame();
+		lobbyPanel.update(lastLobby);
+		cards.show(root, SCREEN_LOBBY);
 	}
 
 	// 서버와 연결이 끊겼을 때 (수신 스레드에서 불린다)

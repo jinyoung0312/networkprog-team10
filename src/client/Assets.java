@@ -17,6 +17,7 @@ public class Assets {
 	private static final String DIR = "assets/images/"; // 레포 루트에서 실행하는 기준의 상대 경로
 
 	private static final Map<String, BufferedImage> images = new HashMap<>();
+	private static final Map<BufferedImage, BufferedImage> whites = new HashMap<>(); // 그림 → 하얀 실루엣
 
 	// 프로그램 시작 시 한 번 부른다
 	public static void load() {
@@ -92,6 +93,23 @@ public class Assets {
 
 	public static BufferedImage rankingBg() {
 		return images.get("ranking_bg.png");
+	}
+
+	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, game-design 9-3)
+	// 처음 부를 때 한 번 만들어 보관한다. 화면 스레드에서만 부른다
+	public static BufferedImage white(BufferedImage img) {
+		BufferedImage w = whites.get(img);
+		if (w == null) {
+			w = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_ARGB);
+			for (int y = 0; y < img.getHeight(); y++) {
+				for (int x = 0; x < img.getWidth(); x++) {
+					int a = (img.getRGB(x, y) >>> 24) & 0xff; // 투명도는 그대로, 색만 흰색
+					w.setRGB(x, y, (a << 24) | 0xffffff);
+				}
+			}
+			whites.put(img, w);
+		}
+		return w;
 	}
 
 	// 맵 바닥 타일 (없으면 null)

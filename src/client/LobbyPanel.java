@@ -60,7 +60,7 @@ public class LobbyPanel extends BackgroundPanel {
 		nameField.setCaretColor(INK);
 		nameField.setHorizontalAlignment(JTextField.CENTER);
 		nameField.setBorder(BorderFactory.createLineBorder(GOLD, 2));
-		nameField.addActionListener(e -> toggleReady()); // 닉네임 입력 후 엔터 = 준비
+		nameField.addActionListener(e -> readyByEnter()); // 닉네임 입력 후 엔터 = 준비 (준비 해제는 하지 않음)
 		add(nameField);
 
 		for (int card = 0; card < 2; card++) {
@@ -202,6 +202,14 @@ public class LobbyPanel extends BackgroundPanel {
 		}
 		error = null;
 		sendReady(me.color, w, me.ready);
+	}
+
+	// 닉네임 칸에서 엔터: 아직 준비 전일 때만 준비한다 (준비 중에 엔터로 풀리지 않게)
+	private void readyByEnter() {
+		Entry me = lobby.find(myId);
+		if (me != null && !me.ready) {
+			toggleReady();
+		}
 	}
 
 	private void toggleReady() {
@@ -348,7 +356,7 @@ public class LobbyPanel extends BackgroundPanel {
 		}
 
 		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(19 * s)));
-		left(g, "커비 색 · " + Codes.colorName(e.color), x + 22, 470, INK);
+		left(g, "색 · " + Codes.colorName(e.color), x + 22, 470, INK);
 		left(g, "능력 · " + Codes.weaponName(e.weapon), x + 22, 552, INK);
 
 		// 준비 상태

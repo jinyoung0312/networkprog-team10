@@ -51,4 +51,4 @@
 | 파일 이름 | 원작 / 저작권자 | 가져온 곳 (주소) | 비고 |
 | --- | --- | --- | --- |
 | (예) `player_C1.png` | 별의 커비 / Nintendo, HAL Laboratory | (주소) | 비상업적 수업 목적 사용 |
-| `title_bg.png`, `lobby_bg.png`, `ranking_bg.png`, `gem.png` | 팀원(채민우)이 생성형 AI로 직접 만든 그림 | (사용한 AI 도구 이름) | 화면 배경은 1440×966으로 줄여서 사용, 보석은 그림에서 잘라 배경을 투명하게 만듦 |
+| `title_bg.png`, `lobby_bg.png`, `ranking_bg.png`, `gem.png` | 팀원(채민우)이 생성형 AI로 직접 만든 그림 | Gemini (Google) | 화면 배경은 1440×966으로 줄여서 사용, 보석은 그림에서 잘라 배경을 투명하게 만듦 |
