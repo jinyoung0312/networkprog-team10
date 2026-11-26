@@ -22,6 +22,7 @@ public class GameServer {
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
 	private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우)
+	private RankingStore ranking = new RankingStore(); // 기록 저장·랭킹 조회 (채민우)
 	private volatile GameLoop game = null; // 진행 중인 게임 (게임 중이 아니면 null)
 
 	public static void main(String[] args) {
@@ -117,8 +118,7 @@ public class GameServer {
 		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level;
 		System.out.println("게임 종료: " + msg);
 		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨
-		// TODO: 13주차 RankingStore에 기록 저장 (채민우가 RankingStore를 만들면 주석을 푼다)
-		// ranking.addRecord(userName(1), userName(2), result, timeSec, kills, level);
+		ranking.addRecord(userName(1), userName(2), result, timeSec, kills, level); // 기록 파일에 저장
 		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
 	}
 
@@ -270,8 +270,7 @@ public class GameServer {
 					}
 					case Protocol.RANK_REQ: // 랭킹 요청 → 참가(JOIN_OK)한 플레이어에게만 RANK로 답장
 						if (getPlayerId() > 0) {
-							// TODO: 13주차 RankingStore를 만들면 ranking.topRanks()로 바꾼다. 지금은 기록 없음(RANK|)
-							WriteOne(Protocol.RANK + Protocol.SEP_TYPE + "");
+							WriteOne(Protocol.RANK + Protocol.SEP_TYPE + ranking.topRanks()); // 기록이 없으면 RANK|
 						} else {
 							System.out.println("참가 전이라 RANK_REQ 무시");
 						}

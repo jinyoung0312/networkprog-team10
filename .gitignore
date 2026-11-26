@@ -27,3 +27,6 @@ replay_pid*
 # 그림 파일 (직접 만든 것이 아니므로 올리지 않음, 폴더 유지용 .gitkeep만 추적)
 /assets/images/*
 !/assets/images/.gitkeep
+
+# 서버가 만드는 랭킹 기록 파일 (각자 테스트한 기록이므로 올리지 않음)
+/ranking.txt
