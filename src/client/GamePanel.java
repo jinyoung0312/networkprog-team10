@@ -35,7 +35,8 @@ public class GamePanel extends JPanel {
 	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
-	private static final int TILE = 64; // 바닥 격자/타일 크기
+	private static final int TILE = 64; // 바닥 그림이 없을 때 체크무늬 한 칸 크기
+	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
 	// (기본, 빠름, 튼튼함, 돌진)
@@ -712,17 +713,18 @@ public class GamePanel extends JPanel {
 	// 맵 바닥과 경계
 	private void drawMap(Graphics2D g, int camX, int camY) {
 		BufferedImage tile = Assets.background();
+		int step = (tile != null) ? BG_TILE : TILE;
 		// 화면에 보이는 타일 범위만 그린다
-		int startX = Math.max(0, (camX / TILE) * TILE);
-		int startY = Math.max(0, (camY / TILE) * TILE);
+		int startX = Math.max(0, (camX / step) * step);
+		int startY = Math.max(0, (camY / step) * step);
 		int endX = Math.min(mapW, camX + getWidth());
 		int endY = Math.min(mapH, camY + getHeight());
-		for (int x = startX; x < endX; x += TILE) {
-			for (int y = startY; y < endY; y += TILE) {
+		for (int x = startX; x < endX; x += step) {
+			for (int y = startY; y < endY; y += step) {
 				int sx = x - camX;
 				int sy = y - camY;
 				if (tile != null) {
-					g.drawImage(tile, sx, sy, TILE, TILE, null);
+					g.drawImage(tile, sx, sy, step, step, null);
 				} else {
 					// 그림이 없으면 체크무늬로 대신 그린다 (움직이는 게 잘 보이게)
 					boolean dark = ((x / TILE) + (y / TILE)) % 2 == 0;
