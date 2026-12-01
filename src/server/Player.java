@@ -45,11 +45,11 @@ public class Player {
 	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
 	private final HashMap<String, Integer> upgradeCount = new HashMap<>(); // 업그레이드 코드별로 고른 횟수
 
-	public Player(int id, double x, double y) {
+	public Player(int id, double x, double y, int startWeapon) {
 		this.id = id;
 		this.x = x;
 		this.y = y;
-		weapons.add(new Weapon(Protocol.WEAPON_SHOT)); // 처음에는 투사체 무기 하나로 시작한다
+		weapons.add(new Weapon(startWeapon)); // 로비에서 고른 시작 무기 하나로 시작한다
 	}
 
 	public ArrayList<Weapon> getWeapons() {

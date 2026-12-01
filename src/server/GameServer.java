@@ -103,7 +103,12 @@ public class GameServer {
 			System.out.println("참가한 플레이어가 없어 startGame 무시");
 			return;
 		}
-		game = new GameLoop(this, java.util.Arrays.copyOf(ids, count));
+		ids = java.util.Arrays.copyOf(ids, count);
+		int[] weapons = new int[count]; // 플레이어별 시작 무기 (로비에서 고른 값)
+		for (int i = 0; i < count; i++) {
+			weapons[i] = lobby.getWeapon(ids[i]);
+		}
+		game = new GameLoop(this, ids, weapons);
 		// START|맵너비,맵높이,제한시간
 		WriteAll(Protocol.START + Protocol.SEP_TYPE + GameLoop.MAP_W + Protocol.SEP_VALUE + GameLoop.MAP_H
 				+ Protocol.SEP_VALUE + GameLoop.TIME_LIMIT_SEC);
