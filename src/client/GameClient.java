@@ -83,11 +83,16 @@ public class GameClient extends JFrame implements MessageListener {
 	}
 
 	// 랭킹 화면 보여 주기 (로비에서). back: 뒤로 버튼을 누르면 돌아갈 화면
-	// TODO: 13주차 RANK_REQ를 보내고 RANK를 받아 rankingPanel.setRanks()로 채우기
+	// RANK_REQ를 보내고 화면을 먼저 연다. RANK가 오면 표를 채운다
 	private void showRanking(String back) {
-		rankingPanel.setMessage("아직 기록이 없어요", "랭킹은 13주차에 서버와 연결돼요");
+		ServerConnection c = conn;
+		if (c == null) {
+			return;
+		}
+		rankingPanel.setMessage("불러오는 중...", "");
 		rankingPanel.setOnBack(() -> cards.show(root, back));
 		cards.show(root, SCREEN_RANKING);
+		c.send(Protocol.RANK_REQ, "");
 	}
 
 	// 접속 화면에서 플레이(또는 접속)를 눌렀을 때
@@ -169,6 +174,9 @@ public class GameClient extends JFrame implements MessageListener {
 			break;
 		case Protocol.GAMEOVER: // GAMEOVER|결과,생존시간,처치수,레벨 → 결과 창 (바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
 			SwingUtilities.invokeLater(() -> gamePanel.showResult(data));
+			break;
+		case Protocol.RANK: // RANK|순위,팀,결과,생존시간,처치수;… (기록이 없으면 RANK|)
+			SwingUtilities.invokeLater(() -> rankingPanel.setRanks(data.trim()));
 			break;
 		case Protocol.STATE:
 			gamePanel.setState(GameState.parse(data)); // 다 만든 뒤 통째로 바꿔 끼운다
