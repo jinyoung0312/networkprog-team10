@@ -41,10 +41,10 @@ public class ConnectPanel extends BackgroundPanel {
 		hostField.setForeground(Color.WHITE);
 		hostField.setCaretColor(Color.WHITE);
 		hostField.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 4));
-		hostField.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		hostField.setFont(UiFont.of(Font.PLAIN, 15));
 
 		statusLabel.setForeground(Color.WHITE);
-		statusLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+		statusLabel.setFont(UiFont.of(Font.BOLD, 14));
 		statusLabel.setOpaque(false);
 
 		add(playButton);
@@ -81,7 +81,7 @@ public class ConnectPanel extends BackgroundPanel {
 		connectButton.setBounds(area(1303, 869, 1392, 916));
 		statusLabel.setBounds(area(420, 846, 1020, 886));
 		int fs = Math.max(12, (int) Math.round(22 * scale()));
-		hostField.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, fs));
+		hostField.setFont(UiFont.of(Font.PLAIN, fs));
 	}
 
 	// 접속 시도~결과가 나올 때까지는 플레이·접속 버튼과 주소 칸을 잠근다
@@ -103,7 +103,7 @@ public class ConnectPanel extends BackgroundPanel {
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 		if (!hasImage()) { // 그림이 없을 때만 제목과 "서버 주소" 글자를 직접 쓴다
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 40));
+			g.setFont(UiFont.of(Font.BOLD, 40));
 			FontMetrics fm = g.getFontMetrics();
 			String title = "커비 서바이벌";
 			Rectangle t = area(0, 120, IMG_W, 300);
@@ -113,7 +113,7 @@ public class ConnectPanel extends BackgroundPanel {
 			g.setColor(new Color(36, 38, 86, 220));
 			g.fillRoundRect(box.x, box.y, box.width, box.height, 12, 12);
 			g.setColor(Color.WHITE);
-			g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+			g.setFont(UiFont.of(Font.PLAIN, 13));
 			g.drawString("서버 주소", box.x + 10, box.y + 20);
 		}
 		// 안내 문구 뒤에 반투명 바탕을 깔아 풀밭 위에서도 잘 보이게 한다

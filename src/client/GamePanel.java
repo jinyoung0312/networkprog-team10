@@ -36,6 +36,7 @@ public class GamePanel extends JPanel {
 	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
 	private static final int TILE = 64; // 바닥 그림이 없을 때 체크무늬 한 칸 크기
+	private static final double SHOT_DRAW_SCALE = 1.5; // 별 탄환 그림을 판정 크기보다 크게 그리는 배율
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -198,19 +199,19 @@ public class GamePanel extends JPanel {
 		g.setColor(new Color(252, 248, 232));
 		g.fillRoundRect(b.x + 11, b.y + 11, b.width - 22, b.height - 22, 18, 18);
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 40));
+		g.setFont(UiFont.of(Font.BOLD, 40));
 		FontMetrics fm = g.getFontMetrics();
 		String title = clear ? "클리어!" : "게임 오버";
 		g.setColor(clear ? new Color(40, 150, 70) : new Color(200, 60, 60));
 		g.drawString(title, b.x + (b.width - fm.stringWidth(title)) / 2, b.y + 72);
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
 		String sub = clear ? "10분을 버텨 냈어요" : "두 명 모두 쓰러졌어요";
 		g.setColor(new Color(120, 100, 100));
 		g.drawString(sub, b.x + (b.width - fm.stringWidth(sub)) / 2, b.y + 98);
 
 		String[][] rows = { { "생존 시간", timeText(v[1]) }, { "처치 수", v[2].trim() + "마리" }, { "도달 레벨", "Lv " + v[3].trim() } };
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 19));
+		g.setFont(UiFont.of(Font.BOLD, 19));
 		fm = g.getFontMetrics();
 		for (int i = 0; i < rows.length; i++) {
 			int y = b.y + 140 + i * 30;
@@ -227,7 +228,7 @@ public class GamePanel extends JPanel {
 		g.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 18, 18);
 		g.setColor(new Color(250, 175, 200));
 		g.fillRoundRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10, 14, 14);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+		g.setFont(UiFont.of(Font.BOLD, 18));
 		fm = g.getFontMetrics();
 		String t = "로비로";
 		g.setColor(new Color(60, 30, 70));
@@ -305,7 +306,7 @@ public class GamePanel extends JPanel {
 		g.setColor(new Color(10, 10, 30, 170)); // 게임 화면을 어둡게
 		g.fillRect(0, 0, getWidth(), getHeight());
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 34));
+		g.setFont(UiFont.of(Font.BOLD, 34));
 		String title = "레벨 업!  Lv " + levelUpLevel;
 		FontMetrics fm = g.getFontMetrics();
 		int ty = cardRect(0).y - 50;
@@ -313,7 +314,7 @@ public class GamePanel extends JPanel {
 		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2 + 2, ty + 2);
 		g.setColor(new Color(255, 220, 100));
 		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2, ty);
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
 		String sub = chosen == 0 ? "업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)" : "동료 선택 대기 중...";
 		g.setColor(Color.WHITE);
@@ -343,20 +344,20 @@ public class GamePanel extends JPanel {
 		g.setColor(weapon ? new Color(240, 185, 70) : new Color(130, 170, 235)); // 위쪽 띠: 무기 / 강화
 		g.fillRoundRect(r.x + 9, top, r.width - 18, 34, 14, 14);
 		g.fillRect(r.x + 9, top + 20, r.width - 18, 14);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+		g.setFont(UiFont.of(Font.BOLD, 15));
 		FontMetrics fm = g.getFontMetrics();
 		String tag = (i + 1) + ".  " + (weapon ? "무기" : "강화");
 		g.setColor(Color.WHITE);
 		g.drawString(tag, r.x + 20, top + 23);
 
 		g.setColor(new Color(70, 50, 60));
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+		g.setFont(UiFont.of(Font.BOLD, 24));
 		fm = g.getFontMetrics();
 		String name = Codes.upgradeName(code);
 		g.drawString(name, r.x + (r.width - fm.stringWidth(name)) / 2, top + 100);
 
 		// 설명은 카드 폭에 맞춰 줄을 나눈다
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+		g.setFont(UiFont.of(Font.PLAIN, 14));
 		fm = g.getFontMetrics();
 		int y = top + 140;
 		for (String line : wrap(Codes.upgradeDesc(code), fm, r.width - 44)) {
@@ -364,7 +365,7 @@ public class GamePanel extends JPanel {
 			y += fm.getHeight() + 2;
 		}
 		if (picked) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+			g.setFont(UiFont.of(Font.BOLD, 16));
 			fm = g.getFontMetrics();
 			String t = "선택함";
 			g.setColor(new Color(40, 150, 70));
@@ -527,7 +528,7 @@ public class GamePanel extends JPanel {
 		}
 		drawHud(g, s, me);
 		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+			g.setFont(UiFont.of(Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
 			String text = me.revive > 0 ? "부활 중... " + me.revive + "%" : "쓰러졌습니다 - 동료가 곁에 오면 부활해요";
 			int tx = (getWidth() - fm.stringWidth(text)) / 2;
@@ -702,8 +703,9 @@ public class GamePanel extends JPanel {
 			g2.dispose();
 			return;
 		}
-		if (img != null) {
-			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+		if (img != null) { // 별 탄환: 판정 크기(지름 12px)대로 그리면 작아 보여서 1.5배로 그린다 (판정은 서버가 정함)
+			int d = (int) Math.round(r * 2 * SHOT_DRAW_SCALE);
+			g.drawImage(img, sx - d / 2, sy - d / 2, d, d, null);
 			return;
 		}
 		g.setColor(w.type == Protocol.WEAPON_BOOMERANG ? new Color(200, 220, 235) : new Color(255, 245, 160));
@@ -793,7 +795,7 @@ public class GamePanel extends JPanel {
 		if (p.down) {
 			name += " - 쓰러짐";
 		}
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+		g.setFont(UiFont.of(Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(Color.WHITE);
 		g.drawString(name, sx - fm.stringWidth(name) / 2, sy - half - 12);
@@ -830,16 +832,16 @@ public class GamePanel extends JPanel {
 		int w = getWidth();
 		drawBar(g, 0, 0, w, 10, s.exp, s.expNeed, new Color(80, 170, 255));
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+		g.setFont(UiFont.of(Font.BOLD, 16));
 		g.setColor(Color.WHITE);
 		g.drawString("Lv " + s.level, 12, 32);
 
 		String time = String.format("%02d:%02d", s.remainSec / 60, s.remainSec % 60);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+		g.setFont(UiFont.of(Font.BOLD, 22));
 		FontMetrics fm = g.getFontMetrics();
 		g.drawString(time, (w - fm.stringWidth(time)) / 2, 38);
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+		g.setFont(UiFont.of(Font.PLAIN, 14));
 		fm = g.getFontMetrics();
 		String killText = "처치 " + s.kills;
 		g.drawString(killText, w - fm.stringWidth(killText) - 12, 32);
@@ -863,7 +865,7 @@ public class GamePanel extends JPanel {
 	}
 
 	private void drawCenterText(Graphics2D g, String text, Color color) {
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+		g.setFont(UiFont.of(Font.BOLD, 20));
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(color);
 		g.drawString(text, (getWidth() - fm.stringWidth(text)) / 2, getHeight() / 2);

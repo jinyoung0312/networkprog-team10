@@ -69,7 +69,7 @@ public class RankingPanel extends BackgroundPanel {
 	@Override
 	public void doLayout() {
 		backButton.setBounds(area(620, 790, 820, 852));
-		backButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(13, (int) Math.round(26 * scale()))));
+		backButton.setFont(UiFont.of(Font.BOLD, Math.max(13, (int) Math.round(26 * scale()))));
 	}
 
 	@Override
@@ -81,7 +81,7 @@ public class RankingPanel extends BackgroundPanel {
 		double s = scale();
 
 		// 제목 (액자 위 밤하늘)
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(56 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(56 * s)));
 		Rectangle tr = area(0, 90, IMG_W, 172);
 		drawOutlined(g, "랭킹", (getWidth() - g.getFontMetrics().stringWidth("랭킹")) / 2, tr.y + tr.height - (int) (14 * s),
 				new Color(255, 225, 110), new Color(60, 30, 80));
@@ -94,7 +94,7 @@ public class RankingPanel extends BackgroundPanel {
 
 		// 머리줄
 		int headY = IN_Y1 + 55;
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(24 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(24 * s)));
 		g.setColor(new Color(255, 215, 110));
 		for (int c = 0; c < HEADERS.length; c++) {
 			g.drawString(HEADERS[c], area(COL_X[c], 0, 0, 0).x, area(0, headY, 0, 0).y);
@@ -104,13 +104,13 @@ public class RankingPanel extends BackgroundPanel {
 		g.fillRect(line.x, line.y, line.width, Math.max(1, line.height));
 
 		if (rows.isEmpty()) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(28 * s)));
+			g.setFont(UiFont.of(Font.BOLD, (int) Math.round(28 * s)));
 			FontMetrics fm = g.getFontMetrics();
 			Rectangle mid = area(IN_X1, IN_Y1, IN_X2, IN_Y2);
 			g.setColor(Color.WHITE);
 			g.drawString(message, mid.x + (mid.width - fm.stringWidth(message)) / 2, mid.y + mid.height / 2 + 10);
 			if (!subMessage.isEmpty()) {
-				g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, (int) Math.round(20 * s)));
+				g.setFont(UiFont.of(Font.PLAIN, (int) Math.round(20 * s)));
 				fm = g.getFontMetrics();
 				g.setColor(new Color(200, 200, 230));
 				g.drawString(subMessage, mid.x + (mid.width - fm.stringWidth(subMessage)) / 2,
@@ -120,7 +120,7 @@ public class RankingPanel extends BackgroundPanel {
 		}
 
 		// 기록 (최대 10줄)
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, (int) Math.round(23 * s)));
+		g.setFont(UiFont.of(Font.PLAIN, (int) Math.round(23 * s)));
 		int rowH = 36;
 		for (int i = 0; i < rows.size() && i < 10; i++) {
 			String[] v = rows.get(i);
