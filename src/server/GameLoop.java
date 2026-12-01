@@ -58,12 +58,13 @@ public class GameLoop extends Thread {
 	private volatile boolean running = true;
 	private long remainMs = TIME_LIMIT_SEC * 1000L; // 남은 시간. 틱마다 줄인다 (레벨업 일시정지 중에는 안 줄게 하기 위해)
 
-	public GameLoop(GameServer server, int[] playerIds) {
+	// startWeapons[i]는 playerIds[i] 플레이어의 시작 무기 종류 번호
+	public GameLoop(GameServer server, int[] playerIds, int[] startWeapons) {
 		this.server = server;
 		players = new Player[playerIds.length];
 		for (int i = 0; i < playerIds.length; i++) {
 			// 맵 가운데에서 조금씩 떨어뜨려 시작한다
-			players[i] = new Player(playerIds[i], MAP_W / 2 + (i * 80 - 40), MAP_H / 2);
+			players[i] = new Player(playerIds[i], MAP_W / 2 + (i * 80 - 40), MAP_H / 2, startWeapons[i]);
 		}
 		candidates = new String[players.length][];
 		selected = new int[players.length];
