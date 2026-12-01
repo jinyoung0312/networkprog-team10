@@ -59,7 +59,7 @@ public class GamePanel extends JPanel {
 	private final Timer repaintTimer = new Timer(16, e -> repaint()); // 약 60fps로 다시 그리기
 
 	// 소드 베기: 각도별로 처음 보인 시각 (그 뒤 0.2초 동안 흐려지게). 화면 스레드에서만 쓴다
-	private final java.util.Map<Integer, Long> slashStart = new java.util.HashMap<>();
+	private final java.util.Map<String, Long> slashStart = new java.util.HashMap<>();
 
 	// 결과 창 (GAMEOVER). null이면 닫혀 있음. 화면 스레드에서만 쓴다
 	private String[] result = null; // {결과, 생존시간, 처치수, 레벨}
@@ -491,7 +491,7 @@ public class GamePanel extends JPanel {
 		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_AREA) {
-				drawWeapon(g, w, camX, camY);
+				drawWeapon(g, w, camX, camY, s);
 			}
 		}
 		for (int[] gem : s.gems) {
@@ -513,7 +513,7 @@ public class GamePanel extends JPanel {
 		}
 		for (WeaponInfo w : s.weapons) {
 			if (w.type != Protocol.WEAPON_AREA) {
-				drawWeapon(g, w, camX, camY);
+				drawWeapon(g, w, camX, camY, s);
 			}
 		}
 
@@ -528,7 +528,7 @@ public class GamePanel extends JPanel {
 		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
 			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
-			String text = "쓰러졌습니다";
+			String text = me.revive > 0 ? "부활 중... " + me.revive + "%" : "쓰러졌습니다 - 동료가 곁에 오면 부활해요";
 			int tx = (getWidth() - fm.stringWidth(text)) / 2;
 			int ty = getHeight() / 3;
 			g.setColor(new Color(0, 0, 0, 150));
@@ -543,14 +543,31 @@ public class GamePanel extends JPanel {
 	// 소드 베기(W,4)가 처음 보인 시각을 각도별로 기록하고, 사라진 것은 지운다
 	private void updateSlashTimes(GameState s) {
 		long now = System.currentTimeMillis();
-		java.util.Set<Integer> seen = new java.util.HashSet<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_SLASH) {
-				seen.add(w.angle);
-				slashStart.putIfAbsent(w.angle, now);
+				String key = slashKey(w, s);
+				seen.add(key);
+				slashStart.putIfAbsent(key, now);
 			}
 		}
 		slashStart.keySet().retainAll(seen);
+	}
+
+	// 베기 하나를 구분하는 이름: "벤 플레이어 ID:각도"
+	// 베기 W의 x, y는 벤 플레이어 위치이므로 가장 가까운 플레이어가 벤 사람이다
+	// 각도만 쓰면 두 명이 같은 방향으로 거의 동시에 벨 때 하나로 묶여, 나중 베기가 처음부터 흐리게 보였다
+	private static String slashKey(WeaponInfo w, GameState s) {
+		int owner = 0;
+		long best = Long.MAX_VALUE;
+		for (PlayerInfo p : s.players) {
+			long dx = p.x - w.x, dy = p.y - w.y;
+			if (dx * dx + dy * dy < best) {
+				best = dx * dx + dy * dy;
+				owner = p.id;
+			}
+		}
+		return owner + ":" + w.angle;
 	}
 
 	// 경험치 보석: 판정 크기(GEM_RADIUS, 지름 10px)대로 그리면 모양이 안 보여서 2배(20×20)로 그린다
@@ -576,8 +593,8 @@ public class GamePanel extends JPanel {
 
 	// 소드 베기: W 항목의 각도(0 = 오른쪽, 90 = 아래, 시계 방향)로 돌려 그리고, 처음 보인 뒤 0.2초 동안 흐려지게 한다
 	// 그림(weapon_4.png)은 오른쪽(0°)을 향한 반원이다. 그림이 없으면 반투명 흰 반원
-	private void drawSlash(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
-		long start = slashStart.getOrDefault(w.angle, System.currentTimeMillis());
+	private void drawSlash(Graphics2D g, WeaponInfo w, int sx, int sy, int r, GameState s) {
+		long start = slashStart.getOrDefault(slashKey(w, s), System.currentTimeMillis());
 		float alpha = 1f - (System.currentTimeMillis() - start) / (float) SLASH_FADE_MS;
 		alpha = Math.max(0.15f, Math.min(1f, alpha));
 		Graphics2D g2 = (Graphics2D) g.create();
@@ -649,7 +666,7 @@ public class GamePanel extends JPanel {
 		return near != null && near.x < m.x;
 	}
 
-	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY) {
+	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY, GameState s) {
 		int r = w.radius; // 업그레이드로 바뀔 수 있어서 상수가 아니라 STATE의 값으로 그린다
 		int sx = w.x - camX;
 		int sy = w.y - camY;
@@ -664,7 +681,7 @@ public class GamePanel extends JPanel {
 			return;
 		}
 		if (w.type == Protocol.WEAPON_SLASH) {
-			drawSlash(g, w, sx, sy, r);
+			drawSlash(g, w, sx, sy, r, s);
 			return;
 		}
 		BufferedImage img = Assets.weapon(w.type);
@@ -778,7 +795,32 @@ public class GamePanel extends JPanel {
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(Color.WHITE);
 		g.drawString(name, sx - fm.stringWidth(name) / 2, sy - half - 12);
-		drawBar(g, sx - 20, sy - half - 9, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
+		if (p.down) {
+			drawRevive(g, p, sx, sy, half);
+		} else {
+			drawBar(g, sx - 20, sy - half - 9, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
+		}
+	}
+
+	// 부활 게이지: 쓰러진 플레이어의 부활 진행도(P의 마지막 값, 0~100)가 0보다 크면 무덤 위에 그린다
+	// (docs/protocol.md 3장). 진행도는 서버가 계산하고 화면은 받은 값만 그린다
+	private void drawRevive(Graphics2D g, PlayerInfo p, int sx, int sy, int half) {
+		if (p.revive <= 0) {
+			drawBar(g, sx - 20, sy - half - 9, 40, 5, 0, 100, Color.GRAY); // 빈 체력 바
+			return;
+		}
+		Color c = new Color(120, 230, 120);
+		drawBar(g, sx - 20, sy - half - 9, 40, 5, p.revive, 100, c);
+		// 무덤 둘레에 진행도만큼 원호 (12시 방향부터 시계 방향)
+		int r = half + 6;
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g2.setStroke(new BasicStroke(3));
+		g2.setColor(new Color(0, 0, 0, 120));
+		g2.drawOval(sx - r, sy - r, r * 2, r * 2);
+		g2.setColor(c);
+		g2.drawArc(sx - r, sy - r, r * 2, r * 2, 90, -360 * Math.min(p.revive, 100) / 100);
+		g2.dispose();
 	}
 
 	// 화면 위 HUD: 경험치 바, 레벨, 남은 시간, 내 체력
