@@ -51,6 +51,10 @@ public class GamePanel extends JPanel {
 	private volatile GameState state = null; // 가장 최근에 받은 STATE (수신 스레드가 통째로 바꿔 끼운다)
 	// 플레이어 ID별 마지막으로 체력이 줄어든 시각 (피격 효과용). 인덱스 = ID (1, 2)
 	private final long[] hitTime = new long[3];
+	// 플레이어별로 마지막으로 위치가 바뀐 시각 (걷기 프레임을 돌릴지 정한다. 플레이어 ID 1, 2)
+	private final long[] moveTime = new long[3];
+	private static final int WALK_FRAME_MS = 120; // 걷기 프레임 한 장을 보여 주는 시간
+	private static final int WALK_HOLD_MS = 150; // 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
 	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
 	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
 
@@ -407,9 +411,24 @@ public class GamePanel extends JPanel {
 				if (before != null && p.hp < before.hp && p.id > 0 && p.id < hitTime.length) {
 					hitTime[p.id] = now;
 				}
+				// 서버는 걷는지 따로 알려 주지 않으므로, 직전 STATE와 위치가 다르면 걷는 중으로 본다
+				if (before != null && (p.x != before.x || p.y != before.y) && p.id > 0 && p.id < moveTime.length) {
+					moveTime[p.id] = now;
+				}
 			}
 		}
 		state = s;
+	}
+
+	// 지금 그릴 캐릭터 그림: 걷는 중이고 걷기 프레임이 있으면 시간에 따라 프레임을 돌리고, 아니면 서 있는 그림
+	private BufferedImage playerImage(PlayerInfo p, String code) {
+		BufferedImage[] walk = Assets.playerWalk(code);
+		long now = System.currentTimeMillis();
+		boolean walking = p.id > 0 && p.id < moveTime.length && now - moveTime[p.id] < WALK_HOLD_MS;
+		if (walking && walk != null) {
+			return walk[(int) ((now / WALK_FRAME_MS) % walk.length)];
+		}
+		return Assets.player(code);
 	}
 
 	// 이 플레이어가 방금 맞았는지 (피격 효과를 그릴지)
@@ -760,7 +779,7 @@ public class GamePanel extends JPanel {
 				g.fillRect(sx - 5, sy - 4, 11, 3);
 			}
 		}
-		BufferedImage img = p.down ? null : Assets.player(code);
+		BufferedImage img = p.down ? null : playerImage(p, code);
 		if (p.down) {
 			// 무덤은 위에서 그렸다
 		} else if (img != null) {
