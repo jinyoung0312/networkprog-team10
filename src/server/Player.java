@@ -17,20 +17,27 @@ public class Player {
 	public static final int HURT_COOLDOWN_TICKS = 15; // 맞은 뒤 다시 맞을 수 있을 때까지(약 0.5초). 몬스터가 여러 마리 붙어도 한 번씩만(가장 큰 피해로) 맞는다
 	public static final int PICKUP_RANGE = 40; // 보석 줍는 거리(px). 플레이어 중심에서 보석 중심까지
 
+	// 부활 (docs/game-design.md 1-3)
+	public static final int REVIVE_RANGE = 60; // 살아 있는 동료가 이 거리(px) 안에 있으면 부활 진행도가 오른다. 중심에서 중심까지
+	public static final int REVIVE_TICKS = 90; // 부활에 걸리는 틱 (약 3초)
+	public static final double REVIVE_DECAY = 20.0 / 30; // 동료가 벗어나면 한 틱에 줄어드는 진행도 (초당 약 20)
+	public static final int REVIVE_HP = 50; // 부활했을 때 체력
+	public static final int REVIVE_SAFE_TICKS = 60; // 부활 직후 무적 틱 (약 2초)
+
 	// 업그레이드 (docs/game-design.md 5장)
 	public static final int MAX_WEAPONS = 3; // 가질 수 있는 무기 수
 	public static final int MAXHP_PER_UPGRADE = 20; // U_MAXHP: 최대 체력 +20, 체력도 20 회복
 	public static final double SPEED_PER_UPGRADE = 0.10; // U_SPEED: 이동 속도 +10%
 	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
 	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
+	public static final double REVIVE_PER_UPGRADE = 0.25; // U_REVIVE: 동료를 부활시키는 시간 -25% (처음 시간 기준으로 횟수만큼 뺀다)
 	// 후보로 나올 수 있는 무기 업그레이드 (무기 4종 모두)
 	private static final String[] WEAPON_CODES = { Protocol.W_SHOT, Protocol.W_BOOMERANG, Protocol.W_AREA,
 			Protocol.W_SLASH };
 	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
-	// TODO: 13주차 부활을 만들면 U_REVIVE(최대 2번) 추가
 	private static final String[] STAT_CODES = { Protocol.U_MAXHP, Protocol.U_SPEED, Protocol.U_POWER, Protocol.U_HASTE,
-			Protocol.U_MAGNET };
-	private static final int[] STAT_MAX = { 5, 3, 5, 5, 3 };
+			Protocol.U_MAGNET, Protocol.U_REVIVE };
+	private static final int[] STAT_MAX = { 5, 3, 5, 5, 3, 2 };
 
 	private final int id; // 플레이어 ID (1 또는 2)
 	private double x, y; // 맵 위치(px)
@@ -39,7 +46,7 @@ public class Player {
 	private int hp = MAX_HP;
 	private String dir = Protocol.DIR_RIGHT; // 보는 방향 (그림 좌우 반전용)
 	private String state = Protocol.ALIVE; // 생존/쓰러짐
-	private int revive = 0; // 부활 진행도 0~100 (13주차 부활에서 사용)
+	private double revive = 0; // 부활 진행도 0~100 (쓰러져 있을 때만 쓴다)
 	private final ArrayList<Weapon> weapons = new ArrayList<>(); // 가진 무기 (게임 루프 스레드에서만 쓴다)
 	private int hurtTimer = 0; // 다시 맞을 수 있을 때까지 남은 틱
 	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
@@ -143,7 +150,7 @@ public class Player {
 		case Protocol.U_SPEED: // 이동할 때 횟수로 계산한다
 		case Protocol.U_POWER: // 아래에서 무기에 반영한다
 		case Protocol.U_HASTE:
-		case Protocol.U_REVIVE: // TODO: 13주차 부활 시간에 반영
+		case Protocol.U_REVIVE: // 동료를 부활시킬 때 횟수로 계산한다
 			break;
 		default:
 			System.out.println("알 수 없는 업그레이드 무시: " + code);
@@ -180,7 +187,29 @@ public class Player {
 		hp = Math.max(0, hp - dmg);
 		hurtTimer = HURT_COOLDOWN_TICKS;
 		if (hp == 0) {
-			state = Protocol.DOWN; // 13주차 부활에서 다시 ALIVE로 바꾼다
+			state = Protocol.DOWN; // 동료가 곁에 머무르면 reviveTick()에서 다시 일어난다
+			revive = 0;
+		}
+	}
+
+	// 쓰러진 동료를 부활시킬 때 한 틱에 올리는 진행도. U_REVIVE를 고른 만큼 빠르다
+	public double reviveSpeed() {
+		return 100 / (REVIVE_TICKS * (1 - REVIVE_PER_UPGRADE * countOf(Protocol.U_REVIVE)));
+	}
+
+	// 쓰러져 있는 동안 매 틱 부른다. helper: 곁에 있는 살아 있는 동료 (없으면 null)
+	// 동료가 있으면 진행도가 오르고 100이 되면 일어난다. 없으면 천천히 줄어든다
+	public void reviveTick(Player helper) {
+		if (helper == null) {
+			revive = Math.max(0, revive - REVIVE_DECAY);
+			return;
+		}
+		revive += helper.reviveSpeed();
+		if (revive >= 100 - 1e-6) { // 소수 계산 오차 때문에 한 틱 늦어지지 않게
+			state = Protocol.ALIVE;
+			hp = Math.min(maxHp, REVIVE_HP);
+			hurtTimer = REVIVE_SAFE_TICKS;
+			revive = 0;
 		}
 	}
 
@@ -218,6 +247,6 @@ public class Player {
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
 		return Protocol.ITEM_PLAYER + v + id + v + Math.round(x) + v + Math.round(y) + v + hp + v + maxHp + v + dir
-				+ v + state + v + revive;
+				+ v + state + v + (int) revive;
 	}
 }
