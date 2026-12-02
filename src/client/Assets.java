@@ -18,6 +18,8 @@ public class Assets {
 
 	private static final Map<String, BufferedImage> images = new HashMap<>();
 	private static final Map<BufferedImage, BufferedImage> whites = new HashMap<>(); // 그림 → 하얀 실루엣
+	private static final Map<String, BufferedImage[]> walks = new HashMap<>(); // "player_C1" → 걷기 프레임들
+	private static final int MAX_WALK_FRAMES = 4;
 
 	// 프로그램 시작 시 한 번 부른다
 	public static void load() {
@@ -38,7 +40,46 @@ public class Assets {
 		loadOne("weapon_2.png");
 		loadOne("weapon_4.png");
 		loadOne("gem.png");
-		// TODO: (P3) 걷기 프레임·밤 바닥·weapon_5~6
+		for (int n = 1; n <= 4; n++) { // 캐릭터·몬스터 걷기 프레임 (있는 장수만큼)
+			loadWalk("player_C" + n);
+			loadWalk("monster_" + n);
+		}
+		// TODO: (P3) 밤 바닥·weapon_5~6
+	}
+
+	// 걷기 프레임: 이름_walk1.png부터 차례로 읽고, 처음으로 없는 번호에서 멈춘다 (assets/README.md 규칙 6)
+	// 걷기 프레임은 없어도 되는 그림이라 없을 때 로그를 남기지 않는다
+	private static void loadWalk(String base) {
+		java.util.List<BufferedImage> frames = new java.util.ArrayList<>();
+		for (int k = 1; k <= MAX_WALK_FRAMES; k++) {
+			File f = new File(DIR + base + "_walk" + k + ".png");
+			if (!f.exists()) {
+				break;
+			}
+			try {
+				BufferedImage img = ImageIO.read(f);
+				if (img == null) {
+					break;
+				}
+				frames.add(img);
+			} catch (IOException e) {
+				System.out.println("그림 읽기 실패: " + f.getPath());
+				break;
+			}
+		}
+		if (!frames.isEmpty()) {
+			walks.put(base, frames.toArray(new BufferedImage[0]));
+		}
+	}
+
+	// 몬스터 걷기 프레임. type은 종류 번호 1~4 (없으면 null, 그때는 기본 그림을 쓴다)
+	public static BufferedImage[] monsterWalk(int type) {
+		return walks.get("monster_" + type);
+	}
+
+	// 캐릭터 걷기 프레임. 없으면 null (그때는 서 있는 그림을 쓴다)
+	public static BufferedImage[] playerWalk(String code) {
+		return walks.get("player_" + code);
 	}
 
 	private static void loadOne(String fileName) {

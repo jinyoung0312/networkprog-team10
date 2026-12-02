@@ -28,7 +28,7 @@ public class MenuButton extends JButton {
 		setFocusPainted(false);
 		setOpaque(false);
 		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+		setFont(UiFont.of(Font.BOLD, 18));
 		getModel().addChangeListener(e -> repaint()); // 마우스를 올리거나 누르면 다시 그림
 	}
 

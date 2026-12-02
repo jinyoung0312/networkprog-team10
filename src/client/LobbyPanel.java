@@ -110,7 +110,7 @@ public class LobbyPanel extends BackgroundPanel {
 	@Override
 	public void doLayout() {
 		double s = scale();
-		Font small = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(11, (int) Math.round(19 * s)));
+		Font small = UiFont.of(Font.BOLD, Math.max(11, (int) Math.round(19 * s)));
 		for (int card = 0; card < 2; card++) {
 			int x = CARD_X[card];
 			// 색 4개: 한 줄
@@ -131,11 +131,11 @@ public class LobbyPanel extends BackgroundPanel {
 		}
 		int mx = CARD_X[myCard()];
 		nameField.setBounds(area(mx + 50, 402, mx + CARD_W - 50, 446));
-		nameField.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
+		nameField.setFont(UiFont.of(Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
 		readyButton.setBounds(area(560, 846, 880, 914));
-		readyButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(14, (int) Math.round(30 * s))));
+		readyButton.setFont(UiFont.of(Font.BOLD, Math.max(14, (int) Math.round(30 * s))));
 		rankButton.setBounds(area(900, 853, 1040, 907));
-		rankButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
+		rankButton.setFont(UiFont.of(Font.BOLD, Math.max(12, (int) Math.round(22 * s))));
 	}
 
 	// ----- GameClient가 부르는 메서드 -----
@@ -273,7 +273,7 @@ public class LobbyPanel extends BackgroundPanel {
 		double s = scale();
 
 		// 제목
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(54 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(54 * s)));
 		String title = "로비";
 		Rectangle tr = area(0, 80, IMG_W, 150);
 		outlined(g, title, (getWidth() - g.getFontMetrics().stringWidth(title)) / 2, tr.y + tr.height,
@@ -297,7 +297,7 @@ public class LobbyPanel extends BackgroundPanel {
 			status = me.ready ? "상대가 준비하면 게임이 시작됩니다" : "두 명 모두 준비하면 게임이 시작됩니다";
 		}
 		if (!status.isBlank()) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(22 * s)));
+			g.setFont(UiFont.of(Font.BOLD, (int) Math.round(22 * s)));
 			FontMetrics fm = g.getFontMetrics();
 			int w = fm.stringWidth(status) + (int) (40 * s);
 			Rectangle r = area(0, 800, IMG_W, 834);
@@ -323,12 +323,12 @@ public class LobbyPanel extends BackgroundPanel {
 		}
 
 		// 카드 머리: 플레이어 번호 (나)
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(26 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(26 * s)));
 		String head = "플레이어 " + (card + 1) + (mine ? " (나)" : "");
 		centered(g, head, cx, 278, mine ? new Color(200, 110, 30) : INK);
 
 		if (e == null) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(24 * s)));
+			g.setFont(UiFont.of(Font.BOLD, (int) Math.round(24 * s)));
 			centered(g, "상대를 기다리는 중...", cx, 500, new Color(150, 140, 140));
 			return;
 		}
@@ -351,16 +351,16 @@ public class LobbyPanel extends BackgroundPanel {
 
 		// 닉네임 (내 카드는 입력칸, 상대 카드는 글자)
 		if (!mine) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(24 * s)));
+			g.setFont(UiFont.of(Font.BOLD, (int) Math.round(24 * s)));
 			centered(g, e.name.isEmpty() ? "(닉네임 미정)" : e.name, cx, 434, e.name.isEmpty() ? new Color(160, 150, 150) : INK);
 		}
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(19 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(19 * s)));
 		left(g, "색 · " + Codes.colorName(e.color), x + 22, 470, INK);
 		left(g, "능력 · " + Codes.weaponName(e.weapon), x + 22, 552, INK);
 
 		// 준비 상태
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.round(26 * s)));
+		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(26 * s)));
 		centered(g, e.ready ? "준비 완료!" : "준비 중", cx, 708, e.ready ? new Color(40, 150, 70) : new Color(150, 140, 140));
 	}
 

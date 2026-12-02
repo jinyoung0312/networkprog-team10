@@ -35,7 +35,9 @@ public class GamePanel extends JPanel {
 	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
-	private static final int TILE = 64; // 바닥 격자/타일 크기
+	private static final int TILE = 64; // 바닥 그림이 없을 때 체크무늬 한 칸 크기
+	private static final double SHOT_DRAW_SCALE = 1.5; // 별 탄환 그림을 판정 크기보다 크게 그리는 배율
+	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
 	// (기본, 빠름, 튼튼함, 돌진)
@@ -49,6 +51,12 @@ public class GamePanel extends JPanel {
 	private volatile GameState state = null; // 가장 최근에 받은 STATE (수신 스레드가 통째로 바꿔 끼운다)
 	// 플레이어 ID별 마지막으로 체력이 줄어든 시각 (피격 효과용). 인덱스 = ID (1, 2)
 	private final long[] hitTime = new long[3];
+	// 플레이어별로 마지막으로 위치가 바뀐 시각 (걷기 프레임을 돌릴지 정한다. 플레이어 ID 1, 2)
+	private final long[] moveTime = new long[3];
+	private static final int WALK_FRAME_MS = 120; // 걷기 프레임 한 장을 보여 주는 시간
+	private static final int MONSTER_FRAME_MS = 200; // 몬스터 걷기 프레임 한 장 시간
+	private static final int FLY_FRAME_MS = 100; // 브론토 버트(빠름)는 날갯짓이라 더 빨리 넘긴다
+	private static final int WALK_HOLD_MS = 150; // 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
 	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
 	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
 
@@ -59,7 +67,7 @@ public class GamePanel extends JPanel {
 	private final Timer repaintTimer = new Timer(16, e -> repaint()); // 약 60fps로 다시 그리기
 
 	// 소드 베기: 각도별로 처음 보인 시각 (그 뒤 0.2초 동안 흐려지게). 화면 스레드에서만 쓴다
-	private final java.util.Map<Integer, Long> slashStart = new java.util.HashMap<>();
+	private final java.util.Map<String, Long> slashStart = new java.util.HashMap<>();
 
 	// 결과 창 (GAMEOVER). null이면 닫혀 있음. 화면 스레드에서만 쓴다
 	private String[] result = null; // {결과, 생존시간, 처치수, 레벨}
@@ -197,19 +205,19 @@ public class GamePanel extends JPanel {
 		g.setColor(new Color(252, 248, 232));
 		g.fillRoundRect(b.x + 11, b.y + 11, b.width - 22, b.height - 22, 18, 18);
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 40));
+		g.setFont(UiFont.of(Font.BOLD, 40));
 		FontMetrics fm = g.getFontMetrics();
 		String title = clear ? "클리어!" : "게임 오버";
 		g.setColor(clear ? new Color(40, 150, 70) : new Color(200, 60, 60));
 		g.drawString(title, b.x + (b.width - fm.stringWidth(title)) / 2, b.y + 72);
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
 		String sub = clear ? "10분을 버텨 냈어요" : "두 명 모두 쓰러졌어요";
 		g.setColor(new Color(120, 100, 100));
 		g.drawString(sub, b.x + (b.width - fm.stringWidth(sub)) / 2, b.y + 98);
 
 		String[][] rows = { { "생존 시간", timeText(v[1]) }, { "처치 수", v[2].trim() + "마리" }, { "도달 레벨", "Lv " + v[3].trim() } };
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 19));
+		g.setFont(UiFont.of(Font.BOLD, 19));
 		fm = g.getFontMetrics();
 		for (int i = 0; i < rows.length; i++) {
 			int y = b.y + 140 + i * 30;
@@ -226,7 +234,7 @@ public class GamePanel extends JPanel {
 		g.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 18, 18);
 		g.setColor(new Color(250, 175, 200));
 		g.fillRoundRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10, 14, 14);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+		g.setFont(UiFont.of(Font.BOLD, 18));
 		fm = g.getFontMetrics();
 		String t = "로비로";
 		g.setColor(new Color(60, 30, 70));
@@ -304,7 +312,7 @@ public class GamePanel extends JPanel {
 		g.setColor(new Color(10, 10, 30, 170)); // 게임 화면을 어둡게
 		g.fillRect(0, 0, getWidth(), getHeight());
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 34));
+		g.setFont(UiFont.of(Font.BOLD, 34));
 		String title = "레벨 업!  Lv " + levelUpLevel;
 		FontMetrics fm = g.getFontMetrics();
 		int ty = cardRect(0).y - 50;
@@ -312,7 +320,7 @@ public class GamePanel extends JPanel {
 		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2 + 2, ty + 2);
 		g.setColor(new Color(255, 220, 100));
 		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2, ty);
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
 		String sub = chosen == 0 ? "업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)" : "동료 선택 대기 중...";
 		g.setColor(Color.WHITE);
@@ -342,20 +350,20 @@ public class GamePanel extends JPanel {
 		g.setColor(weapon ? new Color(240, 185, 70) : new Color(130, 170, 235)); // 위쪽 띠: 무기 / 강화
 		g.fillRoundRect(r.x + 9, top, r.width - 18, 34, 14, 14);
 		g.fillRect(r.x + 9, top + 20, r.width - 18, 14);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+		g.setFont(UiFont.of(Font.BOLD, 15));
 		FontMetrics fm = g.getFontMetrics();
 		String tag = (i + 1) + ".  " + (weapon ? "무기" : "강화");
 		g.setColor(Color.WHITE);
 		g.drawString(tag, r.x + 20, top + 23);
 
 		g.setColor(new Color(70, 50, 60));
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+		g.setFont(UiFont.of(Font.BOLD, 24));
 		fm = g.getFontMetrics();
 		String name = Codes.upgradeName(code);
 		g.drawString(name, r.x + (r.width - fm.stringWidth(name)) / 2, top + 100);
 
 		// 설명은 카드 폭에 맞춰 줄을 나눈다
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+		g.setFont(UiFont.of(Font.PLAIN, 14));
 		fm = g.getFontMetrics();
 		int y = top + 140;
 		for (String line : wrap(Codes.upgradeDesc(code), fm, r.width - 44)) {
@@ -363,7 +371,7 @@ public class GamePanel extends JPanel {
 			y += fm.getHeight() + 2;
 		}
 		if (picked) {
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+			g.setFont(UiFont.of(Font.BOLD, 16));
 			fm = g.getFontMetrics();
 			String t = "선택함";
 			g.setColor(new Color(40, 150, 70));
@@ -405,9 +413,35 @@ public class GamePanel extends JPanel {
 				if (before != null && p.hp < before.hp && p.id > 0 && p.id < hitTime.length) {
 					hitTime[p.id] = now;
 				}
+				// 서버는 걷는지 따로 알려 주지 않으므로, 직전 STATE와 위치가 다르면 걷는 중으로 본다
+				if (before != null && (p.x != before.x || p.y != before.y) && p.id > 0 && p.id < moveTime.length) {
+					moveTime[p.id] = now;
+				}
 			}
 		}
 		state = s;
+	}
+
+	// 지금 그릴 몬스터 그림: 몬스터는 늘 움직이므로 걷기 프레임이 있으면 계속 돌린다
+	// 모두 같은 박자로 걸으면 어색해서 몇 번째 몬스터인지에 따라 시작 프레임을 어긋나게 한다
+	private BufferedImage monsterImage(MonsterInfo m, int index) {
+		BufferedImage[] walk = Assets.monsterWalk(m.type);
+		if (walk == null) {
+			return Assets.monster(m.type);
+		}
+		int ms = (m.type == Protocol.MONSTER_FAST) ? FLY_FRAME_MS : MONSTER_FRAME_MS;
+		return walk[(int) ((System.currentTimeMillis() / ms + index) % walk.length)];
+	}
+
+	// 지금 그릴 캐릭터 그림: 걷는 중이고 걷기 프레임이 있으면 시간에 따라 프레임을 돌리고, 아니면 서 있는 그림
+	private BufferedImage playerImage(PlayerInfo p, String code) {
+		BufferedImage[] walk = Assets.playerWalk(code);
+		long now = System.currentTimeMillis();
+		boolean walking = p.id > 0 && p.id < moveTime.length && now - moveTime[p.id] < WALK_HOLD_MS;
+		if (walking && walk != null) {
+			return walk[(int) ((now / WALK_FRAME_MS) % walk.length)];
+		}
+		return Assets.player(code);
 	}
 
 	// 이 플레이어가 방금 맞았는지 (피격 효과를 그릴지)
@@ -491,15 +525,15 @@ public class GamePanel extends JPanel {
 		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_AREA) {
-				drawWeapon(g, w, camX, camY);
+				drawWeapon(g, w, camX, camY, s);
 			}
 		}
 		for (int[] gem : s.gems) {
 			drawGem(g, gem[0] - camX, gem[1] - camY);
 		}
 		updateSlashTimes(s);
-		for (MonsterInfo m : s.monsters) {
-			drawMonster(g, m, camX, camY, s);
+		for (int i = 0; i < s.monsters.size(); i++) {
+			drawMonster(g, s.monsters.get(i), i, camX, camY, s);
 		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
@@ -513,7 +547,7 @@ public class GamePanel extends JPanel {
 		}
 		for (WeaponInfo w : s.weapons) {
 			if (w.type != Protocol.WEAPON_AREA) {
-				drawWeapon(g, w, camX, camY);
+				drawWeapon(g, w, camX, camY, s);
 			}
 		}
 
@@ -526,9 +560,9 @@ public class GamePanel extends JPanel {
 		}
 		drawHud(g, s, me);
 		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
-			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+			g.setFont(UiFont.of(Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
-			String text = "쓰러졌습니다";
+			String text = me.revive > 0 ? "부활 중... " + me.revive + "%" : "쓰러졌습니다 - 동료가 곁에 오면 부활해요";
 			int tx = (getWidth() - fm.stringWidth(text)) / 2;
 			int ty = getHeight() / 3;
 			g.setColor(new Color(0, 0, 0, 150));
@@ -543,14 +577,31 @@ public class GamePanel extends JPanel {
 	// 소드 베기(W,4)가 처음 보인 시각을 각도별로 기록하고, 사라진 것은 지운다
 	private void updateSlashTimes(GameState s) {
 		long now = System.currentTimeMillis();
-		java.util.Set<Integer> seen = new java.util.HashSet<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_SLASH) {
-				seen.add(w.angle);
-				slashStart.putIfAbsent(w.angle, now);
+				String key = slashKey(w, s);
+				seen.add(key);
+				slashStart.putIfAbsent(key, now);
 			}
 		}
 		slashStart.keySet().retainAll(seen);
+	}
+
+	// 베기 하나를 구분하는 이름: "벤 플레이어 ID:각도"
+	// 베기 W의 x, y는 벤 플레이어 위치이므로 가장 가까운 플레이어가 벤 사람이다
+	// 각도만 쓰면 두 명이 같은 방향으로 거의 동시에 벨 때 하나로 묶여, 나중 베기가 처음부터 흐리게 보였다
+	private static String slashKey(WeaponInfo w, GameState s) {
+		int owner = 0;
+		long best = Long.MAX_VALUE;
+		for (PlayerInfo p : s.players) {
+			long dx = p.x - w.x, dy = p.y - w.y;
+			if (dx * dx + dy * dy < best) {
+				best = dx * dx + dy * dy;
+				owner = p.id;
+			}
+		}
+		return owner + ":" + w.angle;
 	}
 
 	// 경험치 보석: 판정 크기(GEM_RADIUS, 지름 10px)대로 그리면 모양이 안 보여서 2배(20×20)로 그린다
@@ -576,8 +627,8 @@ public class GamePanel extends JPanel {
 
 	// 소드 베기: W 항목의 각도(0 = 오른쪽, 90 = 아래, 시계 방향)로 돌려 그리고, 처음 보인 뒤 0.2초 동안 흐려지게 한다
 	// 그림(weapon_4.png)은 오른쪽(0°)을 향한 반원이다. 그림이 없으면 반투명 흰 반원
-	private void drawSlash(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
-		long start = slashStart.getOrDefault(w.angle, System.currentTimeMillis());
+	private void drawSlash(Graphics2D g, WeaponInfo w, int sx, int sy, int r, GameState s) {
+		long start = slashStart.getOrDefault(slashKey(w, s), System.currentTimeMillis());
 		float alpha = 1f - (System.currentTimeMillis() - start) / (float) SLASH_FADE_MS;
 		alpha = Math.max(0.15f, Math.min(1f, alpha));
 		Graphics2D g2 = (Graphics2D) g.create();
@@ -602,14 +653,15 @@ public class GamePanel extends JPanel {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
 
-	private void drawMonster(Graphics2D g, MonsterInfo m, int camX, int camY, GameState s) {
+	// index: STATE 안에서 몇 번째 몬스터인지 (걷기 프레임을 몬스터마다 조금씩 어긋나게 돌리는 데 쓴다)
+	private void drawMonster(Graphics2D g, MonsterInfo m, int index, int camX, int camY, GameState s) {
 		int r = Protocol.monsterRadius(m.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
 		int sx = m.x - camX;
 		int sy = m.y - camY;
 		if (offScreen(sx, sy, r)) {
 			return;
 		}
-		BufferedImage img = Assets.monster(m.type);
+		BufferedImage img = monsterImage(m, index);
 		if (img != null) {
 			// M 항목에는 방향이 없어서, 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, game-design 2-3)
 			if (m.hit) {
@@ -649,7 +701,7 @@ public class GamePanel extends JPanel {
 		return near != null && near.x < m.x;
 	}
 
-	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY) {
+	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY, GameState s) {
 		int r = w.radius; // 업그레이드로 바뀔 수 있어서 상수가 아니라 STATE의 값으로 그린다
 		int sx = w.x - camX;
 		int sy = w.y - camY;
@@ -664,7 +716,7 @@ public class GamePanel extends JPanel {
 			return;
 		}
 		if (w.type == Protocol.WEAPON_SLASH) {
-			drawSlash(g, w, sx, sy, r);
+			drawSlash(g, w, sx, sy, r, s);
 			return;
 		}
 		BufferedImage img = Assets.weapon(w.type);
@@ -684,8 +736,9 @@ public class GamePanel extends JPanel {
 			g2.dispose();
 			return;
 		}
-		if (img != null) {
-			g.drawImage(img, sx - r, sy - r, r * 2, r * 2, null);
+		if (img != null) { // 별 탄환: 판정 크기(지름 12px)대로 그리면 작아 보여서 1.5배로 그린다 (판정은 서버가 정함)
+			int d = (int) Math.round(r * 2 * SHOT_DRAW_SCALE);
+			g.drawImage(img, sx - d / 2, sy - d / 2, d, d, null);
 			return;
 		}
 		g.setColor(w.type == Protocol.WEAPON_BOOMERANG ? new Color(200, 220, 235) : new Color(255, 245, 160));
@@ -695,17 +748,18 @@ public class GamePanel extends JPanel {
 	// 맵 바닥과 경계
 	private void drawMap(Graphics2D g, int camX, int camY) {
 		BufferedImage tile = Assets.background();
+		int step = (tile != null) ? BG_TILE : TILE;
 		// 화면에 보이는 타일 범위만 그린다
-		int startX = Math.max(0, (camX / TILE) * TILE);
-		int startY = Math.max(0, (camY / TILE) * TILE);
+		int startX = Math.max(0, (camX / step) * step);
+		int startY = Math.max(0, (camY / step) * step);
 		int endX = Math.min(mapW, camX + getWidth());
 		int endY = Math.min(mapH, camY + getHeight());
-		for (int x = startX; x < endX; x += TILE) {
-			for (int y = startY; y < endY; y += TILE) {
+		for (int x = startX; x < endX; x += step) {
+			for (int y = startY; y < endY; y += step) {
 				int sx = x - camX;
 				int sy = y - camY;
 				if (tile != null) {
-					g.drawImage(tile, sx, sy, TILE, TILE, null);
+					g.drawImage(tile, sx, sy, step, step, null);
 				} else {
 					// 그림이 없으면 체크무늬로 대신 그린다 (움직이는 게 잘 보이게)
 					boolean dark = ((x / TILE) + (y / TILE)) % 2 == 0;
@@ -739,7 +793,7 @@ public class GamePanel extends JPanel {
 				g.fillRect(sx - 5, sy - 4, 11, 3);
 			}
 		}
-		BufferedImage img = p.down ? null : Assets.player(code);
+		BufferedImage img = p.down ? null : playerImage(p, code);
 		if (p.down) {
 			// 무덤은 위에서 그렸다
 		} else if (img != null) {
@@ -774,11 +828,36 @@ public class GamePanel extends JPanel {
 		if (p.down) {
 			name += " - 쓰러짐";
 		}
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+		g.setFont(UiFont.of(Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(Color.WHITE);
 		g.drawString(name, sx - fm.stringWidth(name) / 2, sy - half - 12);
-		drawBar(g, sx - 20, sy - half - 9, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
+		if (p.down) {
+			drawRevive(g, p, sx, sy, half);
+		} else {
+			drawBar(g, sx - 20, sy - half - 9, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
+		}
+	}
+
+	// 부활 게이지: 쓰러진 플레이어의 부활 진행도(P의 마지막 값, 0~100)가 0보다 크면 무덤 위에 그린다
+	// (docs/protocol.md 3장). 진행도는 서버가 계산하고 화면은 받은 값만 그린다
+	private void drawRevive(Graphics2D g, PlayerInfo p, int sx, int sy, int half) {
+		if (p.revive <= 0) {
+			drawBar(g, sx - 20, sy - half - 9, 40, 5, 0, 100, Color.GRAY); // 빈 체력 바
+			return;
+		}
+		Color c = new Color(120, 230, 120);
+		drawBar(g, sx - 20, sy - half - 9, 40, 5, p.revive, 100, c);
+		// 무덤 둘레에 진행도만큼 원호 (12시 방향부터 시계 방향)
+		int r = half + 6;
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g2.setStroke(new BasicStroke(3));
+		g2.setColor(new Color(0, 0, 0, 120));
+		g2.drawOval(sx - r, sy - r, r * 2, r * 2);
+		g2.setColor(c);
+		g2.drawArc(sx - r, sy - r, r * 2, r * 2, 90, -360 * Math.min(p.revive, 100) / 100);
+		g2.dispose();
 	}
 
 	// 화면 위 HUD: 경험치 바, 레벨, 남은 시간, 내 체력
@@ -786,16 +865,16 @@ public class GamePanel extends JPanel {
 		int w = getWidth();
 		drawBar(g, 0, 0, w, 10, s.exp, s.expNeed, new Color(80, 170, 255));
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+		g.setFont(UiFont.of(Font.BOLD, 16));
 		g.setColor(Color.WHITE);
 		g.drawString("Lv " + s.level, 12, 32);
 
 		String time = String.format("%02d:%02d", s.remainSec / 60, s.remainSec % 60);
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+		g.setFont(UiFont.of(Font.BOLD, 22));
 		FontMetrics fm = g.getFontMetrics();
 		g.drawString(time, (w - fm.stringWidth(time)) / 2, 38);
 
-		g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+		g.setFont(UiFont.of(Font.PLAIN, 14));
 		fm = g.getFontMetrics();
 		String killText = "처치 " + s.kills;
 		g.drawString(killText, w - fm.stringWidth(killText) - 12, 32);
@@ -819,7 +898,7 @@ public class GamePanel extends JPanel {
 	}
 
 	private void drawCenterText(Graphics2D g, String text, Color color) {
-		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+		g.setFont(UiFont.of(Font.BOLD, 20));
 		FontMetrics fm = g.getFontMetrics();
 		g.setColor(color);
 		g.drawString(text, (getWidth() - fm.stringWidth(text)) / 2, getHeight() / 2);
