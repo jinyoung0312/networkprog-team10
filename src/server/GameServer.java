@@ -273,12 +273,8 @@ public class GameServer {
 						}
 						break;
 					}
-					case Protocol.RANK_REQ: // 랭킹 요청 → 참가(JOIN_OK)한 플레이어에게만 RANK로 답장
-						if (getPlayerId() > 0) {
-							WriteOne(Protocol.RANK + Protocol.SEP_TYPE + ranking.topRanks()); // 기록이 없으면 RANK|
-						} else {
-							System.out.println("참가 전이라 RANK_REQ 무시");
-						}
+					case Protocol.RANK_REQ: // 랭킹 요청 → 요청한 연결에 RANK로 답장 (타이틀에서는 JOIN 없이 보내므로 참가 전에도 답한다)
+						WriteOne(Protocol.RANK + Protocol.SEP_TYPE + ranking.topRanks()); // 기록이 없으면 RANK|
 						break;
 					case Protocol.QUIT: // 나가기
 						logout();
