@@ -193,10 +193,18 @@ public class GameClient extends JFrame implements MessageListener {
 		case Protocol.LOBBY: { // 로비 정보 → 다 만든 뒤 통째로 바꿔 끼우고 로비 화면 갱신
 			LobbyState ls = LobbyState.parse(data);
 			lastLobby = ls;
-			// 게임 중에 오는 LOBBY는 보관만 된다 (13주차 PARTNER_LEFT·GAMEOVER 때 로비로 돌아가는 처리 추가)
+			// 게임 중에 오는 LOBBY는 보관만 된다 (로비로 돌아갈 때 이 값으로 그린다: 결과 창의 "로비로", PARTNER_LEFT)
 			SwingUtilities.invokeLater(() -> lobbyPanel.update(ls));
 			break;
 		}
+		case Protocol.PARTNER_LEFT: // 상대가 나감 → 안내를 띄우고 로비로 (서버는 게임을 이미 멈췄고, 이어서 LOBBY를 보낸다)
+			SwingUtilities.invokeLater(() -> {
+				lobbyPanel.showNotice("상대방이 연결을 종료하였습니다");
+				if (gamePanel.isShowing()) { // 게임 중(레벨업 창·결과 창 포함)이었으면 로비로. 로비·랭킹 화면이면 그대로
+					backToLobby();
+				}
+			});
+			break;
 		case Protocol.READY_FAIL:
 			SwingUtilities.invokeLater(() -> lobbyPanel.onReadyFail(data.trim()));
 			break;
