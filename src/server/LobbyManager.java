@@ -134,21 +134,27 @@ public class LobbyManager {
 	}
 
 	// QUIT를 받았거나 연결이 끊겼을 때: 참가자 목록에서 빼고, 남은 사람의 준비를 풀고 LOBBY를 보낸다
+	// 게임 중이었다면 GameServer가 이걸 부르기 전에 게임 루프를 이미 멈춰 두므로, 여기서는 로비 쪽만 처리한다
 	public void onLeave(UserService user) {
 		String lobbyMsg;
+		List<UserService> remaining = new ArrayList<>(); // PARTNER_LEFT를 받을 남은 참가자
 		synchronized (this) {
 			Slot me = findSlot(user);
 			if (me == null) {
-				return; // JOIN_OK 전에 나간 연결은 참가자가 아니므로 할 일이 없다
+				return; // JOIN_OK 전에 나간 연결(랭킹만 보고 나간 연결 포함)은 참가자가 아니므로 할 일이 없다
 			}
 			slots.remove(me);
 			for (Slot s : slots) {
 				s.ready = false; // 상대가 나가면 남은 플레이어의 준비를 0으로 되돌린다
+				remaining.add(s.user);
 			}
 			lobbyMsg = makeLobby();
 			System.out.println("참가자 퇴장: 플레이어 " + user.getPlayerId() + ". 현재 참가자 수 " + slots.size());
 		}
-		// TODO: 13주차 - LOBBY 앞에 PARTNER_LEFT 전송, 게임 중이었다면 게임 종료 후 로비로
+		// PARTNER_LEFT → LOBBY 순서로 보낸다 (클라이언트는 안내를 띄우고 로비로 돌아간 뒤 새 로비 정보를 그린다)
+		for (UserService u : remaining) {
+			u.WriteOne(Protocol.PARTNER_LEFT + Protocol.SEP_TYPE);
+		}
 		server.WriteAll(lobbyMsg); // 나간 사람은 이미 목록에서 빠져 있어서 남은 사람에게만 간다
 	}
 

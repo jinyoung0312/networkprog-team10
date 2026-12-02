@@ -45,6 +45,7 @@ public class LobbyPanel extends BackgroundPanel {
 	private int myId;
 	private LobbyState lobby = new LobbyState(); // 마지막으로 받은 LOBBY
 	private String error = null; // READY_FAIL 안내 문구 (다음에 버튼을 누를 때까지 보여 준다)
+	private String notice = null; // 상대가 나갔을 때 안내 문구 (새 상대가 들어오거나 버튼을 누를 때까지 보여 준다)
 
 	private final JTextField nameField = new JTextField();
 	private final Choice[][] colorButtons = new Choice[2][COLORS.length];
@@ -147,6 +148,7 @@ public class LobbyPanel extends BackgroundPanel {
 		this.lobby = new LobbyState();
 		nameField.setText("");
 		error = null;
+		notice = null;
 		revalidate(); // 내 카드 위치가 바뀌었을 수 있으므로 부품 위치를 다시 잡는다
 		refresh();
 		SwingUtilities.invokeLater(nameField::requestFocusInWindow); // 로비 화면이 보인 뒤에 닉네임 칸으로 커서
@@ -155,10 +157,20 @@ public class LobbyPanel extends BackgroundPanel {
 	// LOBBY를 받았을 때
 	public void update(LobbyState s) {
 		lobby = s;
+		if (notice != null && s.other(myId) != null) {
+			notice = null; // 새 상대가 들어오면 "나갔다" 안내는 지운다
+		}
 		Entry me = s.find(myId);
 		if (me != null && !me.name.isEmpty() && me.ready) {
 			nameField.setText(me.name); // 서버가 확정한 닉네임
 		}
+		refresh();
+	}
+
+	// PARTNER_LEFT를 받았을 때: 로비 아래 안내 줄에 띄운다
+	public void showNotice(String text) {
+		notice = text;
+		error = null;
 		refresh();
 	}
 
@@ -192,6 +204,7 @@ public class LobbyPanel extends BackgroundPanel {
 			return;
 		}
 		error = null;
+		notice = null;
 		sendReady(code, me.weapon, me.ready);
 	}
 
@@ -201,6 +214,7 @@ public class LobbyPanel extends BackgroundPanel {
 			return;
 		}
 		error = null;
+		notice = null;
 		sendReady(me.color, w, me.ready);
 	}
 
@@ -218,6 +232,7 @@ public class LobbyPanel extends BackgroundPanel {
 			return;
 		}
 		error = null;
+		notice = null;
 		sendReady(me.color, me.weapon, !me.ready);
 	}
 
@@ -289,6 +304,8 @@ public class LobbyPanel extends BackgroundPanel {
 		String status;
 		if (error != null) {
 			status = error;
+		} else if (notice != null) {
+			status = notice;
 		} else if (me == null) {
 			status = " ";
 		} else if (other == null) {
@@ -304,7 +321,7 @@ public class LobbyPanel extends BackgroundPanel {
 			int x = (getWidth() - w) / 2;
 			g.setColor(new Color(30, 30, 60, 170));
 			g.fillRoundRect(x, r.y, w, r.height, r.height, r.height);
-			g.setColor(error != null ? new Color(255, 150, 150) : Color.WHITE);
+			g.setColor(error != null ? new Color(255, 150, 150) : notice != null ? new Color(255, 225, 120) : Color.WHITE);
 			g.drawString(status, (getWidth() - fm.stringWidth(status)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 2);
 		}
 	}
