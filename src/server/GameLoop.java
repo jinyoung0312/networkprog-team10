@@ -231,6 +231,7 @@ public class GameLoop extends Thread {
 		spawnMonsters();
 		moveMonsters();
 		checkMonsterContacts();
+		updateRevives();
 		tickSlashes();
 		fireWeapons();
 		moveProjectiles();
@@ -367,6 +368,26 @@ public class GameLoop extends Thread {
 			}
 			if (maxDamage > 0) {
 				p.takeDamage(maxDamage);
+			}
+		}
+	}
+
+	// 쓰러진 플레이어마다 곁에 살아 있는 동료가 있으면 부활을 진행하고, 없으면 진행도를 줄인다
+	private void updateRevives() {
+		for (Player p : players) {
+			if (p.isAlive()) {
+				continue;
+			}
+			Player helper = null;
+			for (Player q : players) {
+				double dx = p.getX() - q.getX(), dy = p.getY() - q.getY();
+				if (q.isAlive() && dx * dx + dy * dy < Player.REVIVE_RANGE * Player.REVIVE_RANGE) {
+					helper = q;
+				}
+			}
+			p.reviveTick(helper);
+			if (p.isAlive()) {
+				System.out.println("부활: ID " + p.getId());
 			}
 		}
 	}
