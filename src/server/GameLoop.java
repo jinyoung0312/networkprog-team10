@@ -74,10 +74,22 @@ public class GameLoop extends Thread {
 		return running;
 	}
 
-	// 게임 루프를 멈춘다 (모두 나갔을 때 등)
-	public void stopLoop() {
+	// 게임 루프를 멈춘다 (참가한 플레이어가 나갔을 때). 이미 정상 종료(finish) 중이면 아무것도 하지 않는다
+	public synchronized void stopLoop() {
+		if (!running) {
+			return;
+		}
 		running = false;
 		interrupt();
+	}
+
+	// 정상 종료를 시작한다. 이탈로 먼저 멈췄으면 false (정상 종료와 이탈 중 먼저 온 하나만 처리되게)
+	private synchronized boolean beginFinish() {
+		if (!running) {
+			return false;
+		}
+		running = false;
+		return true;
 	}
 
 	// 수신 스레드가 INPUT을 받았을 때 부른다. data 예: "1,-1"
@@ -158,6 +170,9 @@ public class GameLoop extends Thread {
 				resumeIfAllSelected();
 			} else {
 				update();
+				if (!running) {
+					break; // 계산하는 동안 stopLoop()로 멈췄으면 더 보내지 않는다
+				}
 				server.WriteAll(makeState());
 				String result = checkResult(); // 이번 틱의 STATE를 보낸 뒤 승패를 본다 (레벨업보다 먼저)
 				if (result != null) {
@@ -198,7 +213,9 @@ public class GameLoop extends Thread {
 	// 게임을 끝낸다: 결과·생존시간·처치수·레벨을 서버에 넘기면 GAMEOVER 전송, 기록 저장, 로비 복귀를 한다
 	private void finish(String result) {
 		// 먼저 멈춘 상태로 만든다. 로비에서 바로 다시 준비해도 startGame()이 "이미 게임 중"으로 막지 않도록
-		running = false;
+		if (!beginFinish()) {
+			return; // 그사이 동료가 나가서 멈췄으면 GAMEOVER도 기록도 없다
+		}
 		long elapsedMs = TIME_LIMIT_SEC * 1000L - Math.max(remainMs, 0);
 		int survived = (int) Math.min(TIME_LIMIT_SEC, elapsedMs / 1000); // 생존 시간(초)
 		server.endGame(result, survived, kills, level);
@@ -266,7 +283,7 @@ public class GameLoop extends Thread {
 	// 경험치가 필요량에 도달했으면 한 레벨만 올리고, 게임을 멈춘 뒤 플레이어마다 후보 3개를 LEVELUP으로 보낸다
 	// 한 번에 여러 레벨만큼 모였으면 재개한 다음 틱에 남은 경험치로 또 오른다 (한 레벨씩 차례로 고르도록)
 	private void checkLevelUp() {
-		if (exp < expNeed()) {
+		if (!running || exp < expNeed()) {
 			return;
 		}
 		exp -= expNeed();

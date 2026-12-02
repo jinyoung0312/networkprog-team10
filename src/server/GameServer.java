@@ -99,8 +99,8 @@ public class GameServer {
 				ids[count++] = u.getPlayerId();
 			}
 		}
-		if (count == 0) {
-			System.out.println("참가한 플레이어가 없어 startGame 무시");
+		if (count < MAX_USER) { // 시작하는 순간 한 명이 나갔으면 혼자 시작하지 않는다
+			System.out.println("참가한 플레이어가 2명이 아니라 startGame 무시");
 			return;
 		}
 		ids = java.util.Arrays.copyOf(ids, count);
@@ -125,6 +125,25 @@ public class GameServer {
 		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨
 		ranking.addRecord(userName(1), userName(2), result, timeSec, kills, level); // 기록 파일에 저장
 		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
+	}
+
+	// 참가한 플레이어가 나갔을 때: 게임 중이면 GAMEOVER·기록 없이 게임 루프를 멈춘다
+	// 마지막 틱이 끝날 때까지 기다려서, 게임 메시지(STATE, LEVELUP 등)가 PARTNER_LEFT보다 늦게 가지 않게 한다
+	private void stopGame() {
+		GameLoop g;
+		synchronized (this) { // startGame()과 겹치지 않게
+			g = game;
+			if (g != null) {
+				g.stopLoop();
+			}
+		}
+		if (g != null) {
+			try {
+				g.join(1000); // 전송이 막혀 있어도 퇴장 처리는 계속되도록 1초까지만 기다린다
+			} catch (InterruptedException e) {
+				System.out.println("게임 루프 종료 대기 중단");
+			}
+		}
 	}
 
 	// 이 플레이어 ID의 닉네임 (접속해 있지 않으면 빈 문자열). 기록 저장에 쓴다
@@ -192,7 +211,7 @@ public class GameServer {
 			return UserName;
 		}
 
-		// 퇴장 처리. 수신 오류와 송신 오류 양쪽에서 호출될 수 있으므로 한 번만 처리되게 한다
+		// 퇴장 처리. 이 플레이어의 수신 스레드(run)에서만 부른다
 		public void logout() {
 			if (!UserVec.removeElement(this)) {
 				return; // 이미 퇴장 처리됨
@@ -203,14 +222,13 @@ public class GameServer {
 				e.printStackTrace();
 			}
 			System.out.println("사용자 퇴장 " + UserName + ". 현재 참가자 수 " + UserVec.size());
+			// 참가(JOIN_OK)한 플레이어가 나가면 게임을 먼저 멈춘다. 랭킹만 보고 나간 연결(ID 0)은 게임과 상관없다
+			if (getPlayerId() > 0) {
+				stopGame();
+			}
 			// QUIT와 연결 끊김 모두 여기를 지나므로, 로비 처리에 알리는 것도 여기서 한 번만 한다
 			// (남은 플레이어에게 PARTNER_LEFT, LOBBY를 보내는 일은 LobbyManager가 한다)
 			lobby.onLeave(this);
-			// TODO: 게임 중에 한 명이 나가면 게임 종료 후 로비로 (13주차, 연결 끊김 처리)
-			GameLoop g = game;
-			if (UserVec.isEmpty() && g != null && g.isRunning()) {
-				g.stopLoop(); // 모두 나갔으면 게임 루프도 멈춘다
-			}
 		}
 
 		// 이 플레이어에게 메시지 한 줄 전송
@@ -222,7 +240,13 @@ public class GameServer {
 					out.flush();
 				} catch (IOException e) {
 					System.out.println("out.write() error");
-					logout();
+					// 여기서 바로 퇴장 처리하면 전송 도중에 다른 메시지가 끼어들 수 있다
+					// 소켓만 닫으면 이 플레이어의 수신 스레드가 readLine 오류로 logout()을 부른다
+					try {
+						client_socket.close();
+					} catch (IOException e2) {
+						// 닫는 중 오류는 무시
+					}
 				}
 			}
 		}

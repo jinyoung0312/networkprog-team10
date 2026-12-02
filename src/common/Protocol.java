@@ -21,6 +21,7 @@ public class Protocol {
 	public static final String JOIN_OK = "JOIN_OK"; // 참가 승인, 플레이어 ID (서버 → 요청자)
 	public static final String JOIN_FAIL = "JOIN_FAIL"; // 참가 거절 (서버 → 요청자)
 	public static final String QUIT = "QUIT"; // 나가기 (클라이언트 → 서버)
+	public static final String PARTNER_LEFT = "PARTNER_LEFT"; // 동료 이탈 알림 (서버 → 남은 클라이언트)
 
 	// 메시지 종류 (로비)
 	public static final String LOBBY = "LOBBY"; // 로비 정보 ID,닉네임,색,무기,준비;… (서버 → 모두)
