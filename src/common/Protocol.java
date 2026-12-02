@@ -37,7 +37,7 @@ public class Protocol {
 	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨 (서버 → 모두)
 
 	// 메시지 종류 (랭킹)
-	public static final String RANK_REQ = "RANK_REQ"; // 랭킹 요청 (클라이언트 → 서버, 로비에서만)
+	public static final String RANK_REQ = "RANK_REQ"; // 랭킹 요청 (클라이언트 → 서버, 로비 또는 타이틀. 타이틀은 JOIN 없이 보냄)
 	public static final String RANK = "RANK"; // 랭킹 목록 순위,팀,결과,생존시간,처치수;… (서버 → 요청자)
 
 	// GAMEOVER 결과
