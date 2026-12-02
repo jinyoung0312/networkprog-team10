@@ -40,10 +40,11 @@ public class Assets {
 		loadOne("weapon_2.png");
 		loadOne("weapon_4.png");
 		loadOne("gem.png");
-		for (int n = 1; n <= 4; n++) { // 캐릭터 걷기 프레임 (있는 장수만큼)
+		for (int n = 1; n <= 4; n++) { // 캐릭터·몬스터 걷기 프레임 (있는 장수만큼)
 			loadWalk("player_C" + n);
+			loadWalk("monster_" + n);
 		}
-		// TODO: (P3) 몬스터 걷기 프레임·밤 바닥·weapon_5~6
+		// TODO: (P3) 밤 바닥·weapon_5~6
 	}
 
 	// 걷기 프레임: 이름_walk1.png부터 차례로 읽고, 처음으로 없는 번호에서 멈춘다 (assets/README.md 규칙 6)
@@ -69,6 +70,11 @@ public class Assets {
 		if (!frames.isEmpty()) {
 			walks.put(base, frames.toArray(new BufferedImage[0]));
 		}
+	}
+
+	// 몬스터 걷기 프레임. type은 종류 번호 1~4 (없으면 null, 그때는 기본 그림을 쓴다)
+	public static BufferedImage[] monsterWalk(int type) {
+		return walks.get("monster_" + type);
 	}
 
 	// 캐릭터 걷기 프레임. 없으면 null (그때는 서 있는 그림을 쓴다)

@@ -54,6 +54,8 @@ public class GamePanel extends JPanel {
 	// 플레이어별로 마지막으로 위치가 바뀐 시각 (걷기 프레임을 돌릴지 정한다. 플레이어 ID 1, 2)
 	private final long[] moveTime = new long[3];
 	private static final int WALK_FRAME_MS = 120; // 걷기 프레임 한 장을 보여 주는 시간
+	private static final int MONSTER_FRAME_MS = 200; // 몬스터 걷기 프레임 한 장 시간
+	private static final int FLY_FRAME_MS = 100; // 브론토 버트(빠름)는 날갯짓이라 더 빨리 넘긴다
 	private static final int WALK_HOLD_MS = 150; // 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
 	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
 	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
@@ -420,6 +422,17 @@ public class GamePanel extends JPanel {
 		state = s;
 	}
 
+	// 지금 그릴 몬스터 그림: 몬스터는 늘 움직이므로 걷기 프레임이 있으면 계속 돌린다
+	// 모두 같은 박자로 걸으면 어색해서 몇 번째 몬스터인지에 따라 시작 프레임을 어긋나게 한다
+	private BufferedImage monsterImage(MonsterInfo m, int index) {
+		BufferedImage[] walk = Assets.monsterWalk(m.type);
+		if (walk == null) {
+			return Assets.monster(m.type);
+		}
+		int ms = (m.type == Protocol.MONSTER_FAST) ? FLY_FRAME_MS : MONSTER_FRAME_MS;
+		return walk[(int) ((System.currentTimeMillis() / ms + index) % walk.length)];
+	}
+
 	// 지금 그릴 캐릭터 그림: 걷는 중이고 걷기 프레임이 있으면 시간에 따라 프레임을 돌리고, 아니면 서 있는 그림
 	private BufferedImage playerImage(PlayerInfo p, String code) {
 		BufferedImage[] walk = Assets.playerWalk(code);
@@ -519,8 +532,8 @@ public class GamePanel extends JPanel {
 			drawGem(g, gem[0] - camX, gem[1] - camY);
 		}
 		updateSlashTimes(s);
-		for (MonsterInfo m : s.monsters) {
-			drawMonster(g, m, camX, camY, s);
+		for (int i = 0; i < s.monsters.size(); i++) {
+			drawMonster(g, s.monsters.get(i), i, camX, camY, s);
 		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
@@ -640,14 +653,15 @@ public class GamePanel extends JPanel {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
 
-	private void drawMonster(Graphics2D g, MonsterInfo m, int camX, int camY, GameState s) {
+	// index: STATE 안에서 몇 번째 몬스터인지 (걷기 프레임을 몬스터마다 조금씩 어긋나게 돌리는 데 쓴다)
+	private void drawMonster(Graphics2D g, MonsterInfo m, int index, int camX, int camY, GameState s) {
 		int r = Protocol.monsterRadius(m.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
 		int sx = m.x - camX;
 		int sy = m.y - camY;
 		if (offScreen(sx, sy, r)) {
 			return;
 		}
-		BufferedImage img = Assets.monster(m.type);
+		BufferedImage img = monsterImage(m, index);
 		if (img != null) {
 			// M 항목에는 방향이 없어서, 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, game-design 2-3)
 			if (m.hit) {
