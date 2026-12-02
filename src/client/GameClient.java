@@ -77,9 +77,70 @@ public class GameClient extends JFrame implements MessageListener {
 		});
 	}
 
-	// 타이틀의 랭킹 버튼: 접속 전이라 기록을 받을 수 없어서 안내만 띄운다
-	private void rankingFromTitle() {
-		connectPanel.setStatus("랭킹은 플레이로 접속한 뒤 로비에서 볼 수 있어요");
+	// 타이틀의 랭킹 버튼: 게임 참가(JOIN) 없이 서버에 잠깐 접속해 RANK_REQ만 보내고, RANK를 받으면 끊는다
+	// 게임용 연결(conn)과는 따로 만든다. 답이 RANK_WAIT_MS 안에 없으면 못 불러온 것으로 본다
+	private static final int RANK_WAIT_MS = 3000;
+	private int rankTicket = 0; // 랭킹을 다시 열면 늘린다. 예전 요청의 늦은 답은 무시하기 위해 (EDT에서만 읽고 씀)
+
+	private void rankingFromTitle(String host) {
+		int ticket = ++rankTicket;
+		rankingPanel.setMessage("불러오는 중...", "");
+		rankingPanel.setOnBack(() -> {
+			rankTicket++; // 뒤로 가면 진행 중이던 요청의 답은 버린다
+			cards.show(root, SCREEN_CONNECT);
+		});
+		cards.show(root, SCREEN_RANKING);
+
+		new Thread(() -> {
+			ServerConnection c = new ServerConnection();
+			java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+			// 결과를 화면에 한 번만 반영하고 연결을 닫는다
+			java.util.function.BiConsumer<String, String> finish = (title, sub) -> {
+				if (!done.compareAndSet(false, true)) {
+					return;
+				}
+				c.close();
+				SwingUtilities.invokeLater(() -> {
+					if (ticket == rankTicket) {
+						rankingPanel.setMessage(title, sub);
+					}
+				});
+			};
+			try {
+				c.connect(host, new MessageListener() {
+					@Override
+					public void onMessage(String type, String data) {
+						if (type.equals(Protocol.RANK)) {
+							if (done.compareAndSet(false, true)) {
+								c.close();
+								SwingUtilities.invokeLater(() -> {
+									if (ticket == rankTicket) {
+										rankingPanel.setRanks(data.trim());
+									}
+								});
+							}
+						} else if (type.equals(Protocol.JOIN_FAIL)) { // 이미 두 명이 접속해 있으면 서버가 접속 단계에서 거절한다
+							finish.accept("서버에 자리가 없어요", "두 명이 접속해 있는 동안은 로비에서 볼 수 있어요");
+						}
+					}
+
+					@Override
+					public void onDisconnected() {
+						finish.accept("랭킹을 불러오지 못했어요", "서버와 연결이 끊겼어요");
+					}
+				});
+			} catch (IOException e) {
+				finish.accept("서버에 접속할 수 없어요", "서버 주소를 확인해 주세요");
+				return;
+			}
+			c.send(Protocol.RANK_REQ, "");
+			try {
+				Thread.sleep(RANK_WAIT_MS);
+			} catch (InterruptedException e) {
+				// 무시
+			}
+			finish.accept("랭킹을 불러오지 못했어요", "서버가 답하지 않아요");
+		}, "title-ranking").start();
 	}
 
 	// 랭킹 화면 보여 주기 (로비에서). back: 뒤로 버튼을 누르면 돌아갈 화면

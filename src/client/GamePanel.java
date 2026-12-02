@@ -508,6 +508,9 @@ public class GamePanel extends JPanel {
 		super.paintComponent(g0);
 		Graphics2D g = (Graphics2D) g0;
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		// 글자도 부드럽게 그린다. 끄면 Windows에서 '없', '얻' 같은 몇몇 한글이 깨져 보였다 (다른 화면은 이미 켜져 있음)
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
 
 		GameState s = state; // 그리는 동안 바뀌지 않게 한 번만 읽는다
 		if (s == null) {
