@@ -27,8 +27,8 @@ public class ConnectPanel extends BackgroundPanel {
 	private final MenuButton connectButton;
 	private final JLabel statusLabel = new JLabel(" ", SwingConstants.CENTER);
 
-	// onStart: 입력한 서버 주소로 접속 시작 (GameClient), onRanking: 랭킹 화면으로, onExit: 프로그램 종료
-	public ConnectPanel(Consumer<String> onStart, Runnable onRanking, Runnable onExit) {
+	// onStart: 입력한 서버 주소로 접속 시작 (GameClient), onRanking: 입력한 서버 주소에서 랭킹 받아 보기, onExit: 프로그램 종료
+	public ConnectPanel(Consumer<String> onStart, Consumer<String> onRanking, Runnable onExit) {
 		super(Assets.titleBg(), new Color(70, 60, 150), new Color(60, 140, 80));
 		boolean img = hasImage();
 		playButton = new MenuButton("플레이", new Color(250, 175, 200), img);
@@ -55,11 +55,7 @@ public class ConnectPanel extends BackgroundPanel {
 		add(statusLabel);
 
 		Runnable start = () -> {
-			String host = hostField.getText().trim();
-			if (host.isEmpty()) {
-				host = "localhost";
-				hostField.setText(host);
-			}
+			String host = host();
 			setWaiting(true);
 			setStatus("서버에 접속하는 중...");
 			onStart.accept(host);
@@ -67,7 +63,7 @@ public class ConnectPanel extends BackgroundPanel {
 		playButton.addActionListener(e -> start.run());
 		connectButton.addActionListener(e -> start.run()); // 접속 버튼 = 플레이와 같은 동작
 		hostField.addActionListener(e -> start.run()); // 주소 입력 후 엔터
-		rankButton.addActionListener(e -> onRanking.run());
+		rankButton.addActionListener(e -> onRanking.accept(host()));
 		exitButton.addActionListener(e -> onExit.run());
 	}
 
@@ -89,6 +85,16 @@ public class ConnectPanel extends BackgroundPanel {
 		playButton.setEnabled(!waiting);
 		connectButton.setEnabled(!waiting);
 		hostField.setEnabled(!waiting);
+	}
+
+	// 입력한 서버 주소 (비어 있으면 localhost로 채운다)
+	private String host() {
+		String host = hostField.getText().trim();
+		if (host.isEmpty()) {
+			host = "localhost";
+			hostField.setText(host);
+		}
+		return host;
 	}
 
 	public void setStatus(String text) {
