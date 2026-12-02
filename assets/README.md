@@ -32,7 +32,7 @@
 | `title_bg.png` | 접속·메인 화면 배경 (제목, 플레이·랭킹·나가기 버튼, 서버 주소 칸이 그려져 있음) | 1440×966 (화면을 꽉 채움) | 1 | P1 | 있음 |
 | `lobby_bg.png` | 로비 배경 (왼쪽 카드 = 플레이어 1, 오른쪽 카드 = 플레이어 2) | 1440×966 | 1 | P1 | 있음 |
 | `ranking_bg.png` | 랭킹 화면 배경 (별 테두리 액자) | 1440×966 | 1 | P1 | 있음 |
-| `player_C{n}_walk{k}.png` (k = 1~4) | 커비 걷기 프레임. 움직이는 동안 0.12초마다 넘기고, 없는 색은 서 있는 그림을 쓴다 | 32×32 | 16 | P3 | C1만 있음 |
+| `player_C{n}_walk{k}.png` (k = 1~4) | 커비 걷기 프레임. 움직이는 동안 0.12초마다 넘기고, 없는 색은 서 있는 그림을 쓴다 | 32×32 | 16 | P3 | 있음 |
 | `monster_{n}_walk{k}.png` (k = 1~2) | 몬스터 걷기 프레임 | 기본 그림과 같음 | 8 | P3 | 미정 |
 | `background_night.png` | 밤 잔디 초원. 검정 커비가 보이도록 너무 어둡지 않게 | 256×256 타일 | 1 | P3 | 미정 |
 | `weapon_5.png` | 무기 5 파이어: 오른쪽(0°)을 향한 불꽃 부채꼴 | `STATE` 크기 (기본 240×240) | 1 | P3 | 미정 |
@@ -50,5 +50,5 @@
 
 | 파일 이름 | 원작 / 저작권자 | 가져온 곳 (주소) | 비고 |
 | --- | --- | --- | --- |
-| `player_C1.png`~`player_C4.png`, `player_C1_walk1.png`~`player_C1_walk4.png`, `monster_1.png`~`monster_4.png` | 별의 커비 / Nintendo, HAL Laboratory (캐릭터 원작). 그림은 팀원(채민우)이 생성형 AI로 만듦 | Gemini (Google) | 비상업적 수업 목적 사용. 그림에서 잘라 배경을 투명하게 만들고 128×128로 줄임 |
+| `player_C1.png`~`player_C4.png`, `player_C{n}_walk{k}.png` (16장), `monster_1.png`~`monster_4.png` | 별의 커비 / Nintendo, HAL Laboratory (캐릭터 원작). 그림은 팀원(채민우)이 생성형 AI로 만듦 | Gemini (Google) | 비상업적 수업 목적 사용. 그림에서 잘라 배경을 투명하게 만들고 128×128로 줄임 |
 | `title_bg.png`, `lobby_bg.png`, `ranking_bg.png`, `gem.png`, `grave.png`, `weapon_1.png`, `weapon_2.png`, `weapon_4.png`, `background.png` | 팀원(채민우)이 생성형 AI로 직접 만든 그림 | Gemini (Google) | 화면 배경은 1440×966으로 줄여서 사용, 보석은 그림에서 잘라 배경을 투명하게 만듦 |
