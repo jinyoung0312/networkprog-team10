@@ -12,6 +12,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Vector;
+import java.util.concurrent.LinkedBlockingQueue;
 
 import common.Protocol;
 
@@ -22,6 +23,9 @@ public class GameServer {
 	// 랭킹만 보는 연결이 참가 자리를 차지하지 않게, 참가 인원은 JOIN을 받을 때 따로 센다
 	private static final int MAX_CONN = MAX_USER + 2;
 	private final Object joinLock = new Object(); // 두 연결이 동시에 JOIN해도 참가 인원을 넘지 않게
+	// 한 연결에 보내지 못하고 쌓인 메시지가 이만큼(STATE 약 5초 분량)이면 받지 않는 연결로 보고 끊는다
+	private static final int MAX_QUEUED = 150;
+	private static final int SEND_DRAIN_MS = 500; // 퇴장할 때 남은 메시지(JOIN_FAIL 등)를 보내도록 기다리는 시간
 
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
@@ -206,10 +210,20 @@ public class GameServer {
 		private String UserName = ""; // 닉네임. READY에서 확정되면 LobbyManager가 넣는다
 		private int playerId = 0; // 플레이어 ID (1 또는 2). 0이면 아직 참가(JOIN_OK) 전
 
+		// 보내기는 플레이어마다 따로 둔 송신 스레드가 한다. WriteOne은 대기열에 넣기만 하고 바로 돌아온다
+		// (게임 루프가 직접 쓰면, 받지 않는 클라이언트 때문에 TCP 버퍼가 찼을 때 write에서 멈춰 동료의 게임까지 멈춘다)
+		private final LinkedBlockingQueue<String> sendQueue = new LinkedBlockingQueue<>();
+		private final String closeMark = new String("송신 끝"); // 대기열에 넣으면 송신 스레드가 끝난다 (== 비교용)
+		private final Thread sender;
+		private volatile boolean closed = false; // 연결을 닫았으면 true (더 넣지 않는다)
+
 		public UserService(Socket client_socket) throws IOException {
 			this.client_socket = client_socket;
 			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8)); // 소켓 입력 스트림
 			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8)); // 소켓 출력 스트림
+			sender = new Thread(this::sendLoop, "sender");
+			sender.setDaemon(true);
+			sender.start();
 		}
 
 		// 플레이어 ID는 로비 처리(LobbyManager)가 JOIN_OK를 보내기 전에 넣고, 게임 로직이 읽는다
@@ -238,11 +252,14 @@ public class GameServer {
 				if (!UserVec.removeElement(this)) {
 					return; // 이미 퇴장 처리됨
 				}
+				// 대기열에 남은 메시지(예: JOIN_FAIL)를 보낸 뒤 닫는다. 보내기가 막혀 있으면 오래 기다리지 않는다
+				sendQueue.offer(closeMark);
 				try {
-					client_socket.close(); // 소켓을 닫으면 in, out 스트림도 함께 닫힌다
-				} catch (IOException e) {
-					e.printStackTrace();
+					sender.join(SEND_DRAIN_MS);
+				} catch (InterruptedException e) {
+					// 기다리지 않고 닫는다
 				}
+				closeSocket(); // 소켓을 닫으면 in, out 스트림도 함께 닫히고, 막혀 있던 송신 스레드도 끝난다
 				System.out.println("사용자 퇴장 " + UserName + ". 현재 접속 수 " + UserVec.size());
 				// 참가(JOIN_OK)한 플레이어가 나가면 게임을 먼저 멈춘다. 랭킹만 보고 나간 연결(ID 0)은 게임과 상관없다
 				if (getPlayerId() > 0) {
@@ -254,23 +271,51 @@ public class GameServer {
 			}
 		}
 
-		// 이 플레이어에게 메시지 한 줄 전송
-		// 게임 루프 스레드와 UserService 스레드가 동시에 보낼 수 있으므로 out 단위로 동기화한다
+		// 이 플레이어에게 메시지 한 줄 전송: 대기열에 넣기만 한다 (실제로 보내는 일은 sendLoop)
+		// 여러 스레드(게임 루프, 수신 스레드들)가 불러도 넣은 순서대로 간다
+		// 너무 많이 쌓였으면 받지 않는 연결(잠자기, 네트워크 끊김 등)로 보고 소켓을 닫는다
+		// 그러면 이 플레이어의 수신 스레드가 readLine 오류로 logout()을 불러 보통 퇴장처럼 처리된다
 		public void WriteOne(String msg) {
-			synchronized (out) {
-				try {
+			if (closed) {
+				return;
+			}
+			if (sendQueue.size() >= MAX_QUEUED) {
+				System.out.println("보내지 못한 메시지가 " + MAX_QUEUED + "개 쌓여 연결을 끊음 " + client_socket);
+				closeSocket();
+				return;
+			}
+			sendQueue.offer(msg);
+		}
+
+		// 송신 스레드: 대기열에서 하나씩 꺼내 보낸다. 받지 않는 클라이언트 때문에 write에서 멈춰도 이 스레드만 멈춘다
+		private void sendLoop() {
+			try {
+				while (true) {
+					String msg = sendQueue.take();
+					if (msg == closeMark) {
+						return; // 퇴장 처리: 남은 메시지를 다 보냈다
+					}
 					out.write(msg + "\n");
 					out.flush();
-				} catch (IOException e) {
-					System.out.println("out.write() error");
-					// 여기서 바로 퇴장 처리하면 전송 도중에 다른 메시지가 끼어들 수 있다
-					// 소켓만 닫으면 이 플레이어의 수신 스레드가 readLine 오류로 logout()을 부른다
-					try {
-						client_socket.close();
-					} catch (IOException e2) {
-						// 닫는 중 오류는 무시
-					}
 				}
+			} catch (IOException e) {
+				if (!closed) {
+					System.out.println("out.write() error");
+				}
+				// 여기서 바로 퇴장 처리하지 않고 소켓만 닫는다. 수신 스레드가 readLine 오류로 logout()을 부른다
+				closeSocket();
+			} catch (InterruptedException e) {
+				// 끝낸다
+			}
+		}
+
+		// 소켓을 닫는다 (여러 번 불러도 된다)
+		private void closeSocket() {
+			closed = true;
+			try {
+				client_socket.close();
+			} catch (IOException e) {
+				// 닫는 중 오류는 무시
 			}
 		}
 
