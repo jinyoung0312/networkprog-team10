@@ -123,8 +123,12 @@ public class GameServer {
 		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level;
 		System.out.println("게임 종료: " + msg);
 		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨
-		ranking.addRecord(userName(1), userName(2), result, timeSec, kills, level); // 기록 파일에 저장
+		// 닉네임은 로비로 돌아가기 전에 읽어 둔다 (준비를 푼 뒤 바로 나가거나 닉네임을 바꿀 수 있어서)
+		String name1 = userName(1);
+		String name2 = userName(2);
+		// 준비 해제를 기록 저장보다 먼저: 저장이 느려도 준비가 1로 남아 한 명만 준비해서 시작되는 일이 없게
 		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
+		ranking.addRecord(name1, name2, result, timeSec, kills, level); // 기록 파일에 저장
 	}
 
 	// 참가한 플레이어가 나갔을 때: 게임 중이면 GAMEOVER·기록 없이 게임 루프를 멈춘다
