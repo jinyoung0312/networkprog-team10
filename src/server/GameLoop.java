@@ -301,9 +301,15 @@ public class GameLoop extends Thread {
 		System.out.println("레벨업: " + level + " (게임 일시정지)");
 		String v = Protocol.SEP_VALUE;
 		for (int i = 0; i < players.length; i++) {
-			// LEVELUP|레벨,후보1,후보2,후보3
-			server.writeToPlayer(players[i].getId(), Protocol.LEVELUP + Protocol.SEP_TYPE + level + v + sent[i][0] + v
-					+ sent[i][1] + v + sent[i][2]);
+			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3 (뒤의 3개는 후보별 지금 레벨, game-design 5-1)
+			StringBuilder msg = new StringBuilder(Protocol.LEVELUP + Protocol.SEP_TYPE + level);
+			for (String c : sent[i]) {
+				msg.append(v).append(c);
+			}
+			for (String c : sent[i]) {
+				msg.append(v).append(players[i].upgradeLevel(c)); // Player는 게임 루프 스레드에서만 바뀌므로 여기서 읽어도 된다
+			}
+			server.writeToPlayer(players[i].getId(), msg.toString());
 		}
 	}
 

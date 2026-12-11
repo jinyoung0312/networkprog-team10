@@ -99,6 +99,16 @@ public class Player {
 		return null;
 	}
 
+	// 레벨업 선택 창에 보여 줄 지금 레벨 (고르기 전). 무기는 실제 무기 레벨(없으면 0), 나머지는 고른 횟수
+	public int upgradeLevel(String code) {
+		int type = Weapon.typeOf(code);
+		if (type > 0) {
+			Weapon w = findWeapon(type);
+			return (w != null) ? w.getLevel() : 0;
+		}
+		return countOf(code);
+	}
+
 	// 레벨업 후보로 나올 수 있는 업그레이드 (최대에 도달한 것은 뺀다. U_HEAL은 넣지 않는다)
 	public ArrayList<String> availableUpgrades() {
 		ArrayList<String> list = new ArrayList<>();
