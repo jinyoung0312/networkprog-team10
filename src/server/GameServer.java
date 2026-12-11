@@ -126,11 +126,12 @@ public class GameServer {
 	// 게임이 정상적으로 끝났을 때(클리어·게임 오버) 게임 루프가 부른다
 	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다 (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
 	// result: CLEAR/FAIL, timeSec: 생존 시간(초), kills: 팀 처치 수, level: 도달 레벨
-	public void endGame(String result, int timeSec, int kills, int level) {
+	// stats: 플레이어별 통계 "ID,처치수,피해량,ID,처치수,피해량" (결과 화면 통계, P3. 기록 파일에는 넣지 않는다)
+	public void endGame(String result, int timeSec, int kills, int level, String stats) {
 		String v = Protocol.SEP_VALUE;
-		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level;
+		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level + v + stats;
 		System.out.println("게임 종료: " + msg);
-		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨
+		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨,ID,처치수,피해량,ID,처치수,피해량
 		// 닉네임은 로비로 돌아가기 전에 읽어 둔다 (준비를 푼 뒤 바로 나가거나 닉네임을 바꿀 수 있어서)
 		String name1 = userName(1);
 		String name2 = userName(2);

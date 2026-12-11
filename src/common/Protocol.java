@@ -35,7 +35,7 @@ public class Protocol {
 	public static final String LEVELUP = "LEVELUP"; // 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류 (서버 → 각 플레이어)
 	public static final String SELECT = "SELECT"; // 고른 후보 번호 1~3 (클라이언트 → 서버)
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
-	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨 (서버 → 모두)
+	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨,(P3 통계) ID,처치수,피해량,ID,처치수,피해량 (서버 → 모두)
 
 	// 메시지 종류 (랭킹)
 	public static final String RANK_REQ = "RANK_REQ"; // 랭킹 요청 (클라이언트 → 서버, 로비 또는 타이틀. 타이틀은 JOIN 없이 보냄)
