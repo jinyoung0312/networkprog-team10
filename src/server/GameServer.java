@@ -17,7 +17,11 @@ import common.Protocol;
 
 public class GameServer {
 
-	private static final int MAX_USER = 2; // 2인 협동 게임이므로 최대 접속자 수는 2명
+	private static final int MAX_USER = 2; // 2인 협동 게임이므로 참가(JOIN_OK)할 수 있는 사람은 2명
+	// 동시에 받을 수 있는 연결 수: 참가자 2명 + 타이틀에서 랭킹만 보는 연결 2개 (랭킹 연결은 3초 안에 끊긴다)
+	// 랭킹만 보는 연결이 참가 자리를 차지하지 않게, 참가 인원은 JOIN을 받을 때 따로 센다
+	private static final int MAX_CONN = MAX_USER + 2;
+	private final Object joinLock = new Object(); // 두 연결이 동시에 JOIN해도 참가 인원을 넘지 않게
 
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
@@ -44,7 +48,7 @@ public class GameServer {
 			try {
 				System.out.println("Waiting clients ...");
 				Socket client_socket = listener.accept(); // accept가 일어나기 전까지는 무한 대기
-				if (UserVec.size() >= MAX_USER) { // 이미 2명이 접속해 있으면 더 받지 않는다
+				if (UserVec.size() >= MAX_CONN) { // 연결이 너무 많으면 더 받지 않는다 (참가 인원은 JOIN에서 센다)
 					System.out.println("정원 초과로 접속 거부 " + client_socket);
 					rejectFull(client_socket);
 					continue;
@@ -63,7 +67,7 @@ public class GameServer {
 		}
 	}
 
-	// 정원 초과 접속자: JOIN 한 줄을 받은 뒤 JOIN_FAIL|FULL을 보내고 연결을 끊는다
+	// 연결 수 초과 접속자: JOIN 한 줄을 받은 뒤 JOIN_FAIL|FULL을 보내고 연결을 끊는다
 	// accept 루프가 멈추지 않도록 별도 스레드에서 처리한다
 	private void rejectFull(Socket socket) {
 		new Thread(() -> {
@@ -150,6 +154,17 @@ public class GameServer {
 		}
 	}
 
+	// 참가(JOIN_OK)한 플레이어 수. 랭킹만 보는 연결(ID 0)은 세지 않는다
+	private int joinedCount() {
+		int n = 0;
+		for (UserService u : UserVec.toArray(new UserService[0])) {
+			if (u.getPlayerId() > 0) {
+				n++;
+			}
+		}
+		return n;
+	}
+
 	// 이 플레이어 ID의 닉네임 (접속해 있지 않으면 빈 문자열). 기록 저장에 쓴다
 	private String userName(int playerId) {
 		UserService[] users = UserVec.toArray(new UserService[0]);
@@ -216,23 +231,27 @@ public class GameServer {
 		}
 
 		// 퇴장 처리. 이 플레이어의 수신 스레드(run)에서만 부른다
+		// joinLock: 접속 목록에서 빠진 뒤 로비에서 빠지기 전(게임을 멈추느라 최대 1초)에 새 JOIN이 들어오면
+		// 빈자리로 잘못 세어 ID 3을 받을 수 있으므로, 퇴장 처리가 끝날 때까지 JOIN을 기다리게 한다
 		public void logout() {
-			if (!UserVec.removeElement(this)) {
-				return; // 이미 퇴장 처리됨
+			synchronized (joinLock) {
+				if (!UserVec.removeElement(this)) {
+					return; // 이미 퇴장 처리됨
+				}
+				try {
+					client_socket.close(); // 소켓을 닫으면 in, out 스트림도 함께 닫힌다
+				} catch (IOException e) {
+					e.printStackTrace();
+				}
+				System.out.println("사용자 퇴장 " + UserName + ". 현재 접속 수 " + UserVec.size());
+				// 참가(JOIN_OK)한 플레이어가 나가면 게임을 먼저 멈춘다. 랭킹만 보고 나간 연결(ID 0)은 게임과 상관없다
+				if (getPlayerId() > 0) {
+					stopGame();
+				}
+				// QUIT와 연결 끊김 모두 여기를 지나므로, 로비 처리에 알리는 것도 여기서 한 번만 한다
+				// (남은 플레이어에게 PARTNER_LEFT, LOBBY를 보내는 일은 LobbyManager가 한다)
+				lobby.onLeave(this);
 			}
-			try {
-				client_socket.close(); // 소켓을 닫으면 in, out 스트림도 함께 닫힌다
-			} catch (IOException e) {
-				e.printStackTrace();
-			}
-			System.out.println("사용자 퇴장 " + UserName + ". 현재 참가자 수 " + UserVec.size());
-			// 참가(JOIN_OK)한 플레이어가 나가면 게임을 먼저 멈춘다. 랭킹만 보고 나간 연결(ID 0)은 게임과 상관없다
-			if (getPlayerId() > 0) {
-				stopGame();
-			}
-			// QUIT와 연결 끊김 모두 여기를 지나므로, 로비 처리에 알리는 것도 여기서 한 번만 한다
-			// (남은 플레이어에게 PARTNER_LEFT, LOBBY를 보내는 일은 LobbyManager가 한다)
-			lobby.onLeave(this);
 		}
 
 		// 이 플레이어에게 메시지 한 줄 전송
@@ -277,9 +296,22 @@ public class GameServer {
 
 					// 메시지 종류만 보고 담당 처리로 넘긴다. 데이터를 나누는 일은 받는 쪽이 한다
 					switch (type) {
-					case Protocol.JOIN: // 참가 요청 → 로비 처리
-						lobby.onJoin(this);
+					case Protocol.JOIN: { // 참가 요청 → 로비 처리. 이미 2명이 참가해 있으면 거절하고 끊는다
+						boolean full;
+						synchronized (joinLock) { // onJoin이 ID를 넣을 때까지 다른 JOIN이 끼어들지 않게
+							full = getPlayerId() == 0 && joinedCount() >= MAX_USER;
+							if (!full) {
+								lobby.onJoin(this);
+							}
+						}
+						if (full) {
+							System.out.println("참가 인원 초과로 JOIN 거절 " + client_socket);
+							WriteOne(Protocol.JOIN_FAIL + Protocol.SEP_TYPE + Protocol.FAIL_FULL);
+							logout();
+							return; // 소켓을 닫았으므로 수신 스레드 종료
+						}
 						break;
+					}
 					case Protocol.READY: // 닉네임·캐릭터·준비 → 로비 처리
 						lobby.onReady(this, data);
 						break;
@@ -314,6 +346,10 @@ public class GameServer {
 					System.out.println("in.readLine() error");
 					logout();
 					break;
+				} catch (RuntimeException e) {
+					// 메시지 하나를 처리하다 예상하지 못한 오류가 나도 이 플레이어의 수신은 계속한다
+					System.out.println("메시지 처리 오류: " + e);
+					e.printStackTrace();
 				}
 			}
 		}
