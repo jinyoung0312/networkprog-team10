@@ -26,6 +26,9 @@ public class GameServer {
 	// 한 연결에 보내지 못하고 쌓인 메시지가 이만큼(STATE 약 5초 분량)이면 받지 않는 연결로 보고 끊는다
 	private static final int MAX_QUEUED = 150;
 	private static final int SEND_DRAIN_MS = 500; // 퇴장할 때 남은 메시지(JOIN_FAIL 등)를 보내도록 기다리는 시간
+	// 참가(JOIN_OK) 전 연결이 이만큼 아무것도 보내지 않으면 끊는다 (접속만 하고 멈춘 연결이 연결 칸을 계속 차지하지 않게)
+	// 게임 클라이언트는 접속하자마자 JOIN을, 타이틀의 랭킹 연결은 RANK_REQ를 보내고 3초 안에 끊으므로 넉넉하다
+	private static final int PRE_JOIN_TIMEOUT_MS = 10000;
 
 	private ServerSocket listener; // 서버소켓
 	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
@@ -222,6 +225,7 @@ public class GameServer {
 			this.client_socket = client_socket;
 			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8)); // 소켓 입력 스트림
 			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8)); // 소켓 출력 스트림
+			client_socket.setSoTimeout(PRE_JOIN_TIMEOUT_MS); // 참가하면 JOIN 분기에서 0(제한 없음)으로 되돌린다
 			sender = new Thread(this::sendLoop, "sender");
 			sender.setDaemon(true);
 			sender.start();
@@ -356,6 +360,9 @@ public class GameServer {
 							logout();
 							return; // 소켓을 닫았으므로 수신 스레드 종료
 						}
+						if (getPlayerId() > 0) {
+							client_socket.setSoTimeout(0); // 참가했으면 로비·게임에서 오래 조용해도 끊지 않는다
+						}
 						break;
 					}
 					case Protocol.READY: // 닉네임·캐릭터·준비 → 로비 처리
@@ -388,6 +395,11 @@ public class GameServer {
 					default: // 모르는 종류는 무시하고 로그만 남긴다
 						System.out.println("알 수 없는 메시지 무시: " + msg);
 					}
+				} catch (SocketTimeoutException e) {
+					// 참가 전 연결만 시간 제한이 있다 (참가하면 0으로 되돌림)
+					System.out.println("참가 전 연결이 " + PRE_JOIN_TIMEOUT_MS / 1000 + "초 동안 조용해서 끊음 " + client_socket);
+					logout();
+					break;
 				} catch (IOException e) {
 					System.out.println("in.readLine() error");
 					logout();
