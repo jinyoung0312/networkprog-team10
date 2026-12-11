@@ -31,9 +31,9 @@ public class Player {
 	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
 	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
 	public static final double REVIVE_PER_UPGRADE = 0.25; // U_REVIVE: 동료를 부활시키는 시간 -25% (처음 시간 기준으로 횟수만큼 뺀다)
-	// 후보로 나올 수 있는 무기 업그레이드 (무기 4종 모두)
+	// 후보로 나올 수 있는 무기 업그레이드 (무기 6종 모두. 5·6은 P3 파이어·아이스)
 	private static final String[] WEAPON_CODES = { Protocol.W_SHOT, Protocol.W_BOOMERANG, Protocol.W_AREA,
-			Protocol.W_SLASH };
+			Protocol.W_SLASH, Protocol.W_FLAME, Protocol.W_FREEZE };
 	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
 	private static final String[] STAT_CODES = { Protocol.U_MAXHP, Protocol.U_SPEED, Protocol.U_POWER, Protocol.U_HASTE,
 			Protocol.U_MAGNET, Protocol.U_REVIVE };
@@ -133,7 +133,9 @@ public class Player {
 		case Protocol.W_SHOT:
 		case Protocol.W_BOOMERANG:
 		case Protocol.W_AREA:
-		case Protocol.W_SLASH: {
+		case Protocol.W_SLASH:
+		case Protocol.W_FLAME:
+		case Protocol.W_FREEZE: {
 			int type = Weapon.typeOf(code);
 			Weapon w = findWeapon(type);
 			if (w == null) {
