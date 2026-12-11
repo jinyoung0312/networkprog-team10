@@ -33,7 +33,7 @@ public class Monster {
 	private final int damage; // 플레이어에게 닿았을 때 주는 피해
 	private final int exp; // 죽을 때 떨어뜨리는 보석의 경험치
 	private int hp; // 체력. 0이 되면 죽는다
-	private double x, y; // 맵 위치(px). 충돌 판정과 STATE에 쓰는 실제 위치
+	protected double x, y; // 맵 위치(px). 충돌 판정과 STATE에 쓰는 실제 위치 (보스가 움직일 때도 쓴다)
 	private int hitTimer = 0; // 피격 표시가 남은 틱
 
 	// 브론토 버트: 흔들리기 전 위치(이 점이 플레이어 쪽으로 곧장 간다)와 물결 진행 틱
@@ -63,6 +63,20 @@ public class Monster {
 
 	public Monster(int type, double x, double y) {
 		this(type, x, y, 1.0, 0);
+	}
+
+	// 보스용: 수치를 직접 받는다 (Boss가 부른다)
+	protected Monster(int type, double x, double y, int hp, int radius, double speed, int damage, int exp) {
+		this.type = type;
+		this.x = x;
+		this.y = y;
+		baseX = x;
+		baseY = y;
+		this.hp = hp;
+		this.radius = radius;
+		this.speed = speed;
+		this.damage = damage;
+		this.exp = exp;
 	}
 
 	// 종류별 경험치 (docs/game-design.md 2-1)
@@ -172,7 +186,7 @@ public class Monster {
 	}
 
 	// 목표 쪽으로 곧장 step만큼 (목표를 지나치지 않게)
-	private void moveStraight(double tx, double ty, double step) {
+	protected void moveStraight(double tx, double ty, double step) {
 		double ddx = tx - x, ddy = ty - y;
 		double dist = Math.sqrt(ddx * ddx + ddy * ddy);
 		if (dist < 1) {
