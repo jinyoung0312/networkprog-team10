@@ -61,6 +61,9 @@ public class GameLoop extends Thread {
 	private final String[][] candidates; // 플레이어별 이번 후보 3개. null이면 레벨업 중이 아님
 	private final int[] selected; // 플레이어별 고른 번호 1~3. 0이면 아직 안 고름
 	private volatile boolean running = true;
+	// 한 틱 계산 중 예상하지 못한 오류가 이만큼(1초) 연달아 나면 게임을 끝낸다 (멈춘 채로 남아 새 게임을 못 시작하는 일이 없게)
+	private static final int MAX_ERROR_TICKS = 30;
+	private int errorTicks = 0; // 연달아 오류가 난 틱 수
 	private long remainMs = TIME_LIMIT_SEC * 1000L; // 남은 시간. 틱마다 줄인다 (레벨업 일시정지 중에는 안 줄게 하기 위해)
 
 	// startWeapons[i]는 playerIds[i] 플레이어의 시작 무기 종류 번호
@@ -170,21 +173,34 @@ public class GameLoop extends Thread {
 		System.out.println("게임 루프 시작 (플레이어 " + players.length + "명)");
 		long next = System.currentTimeMillis();
 		while (running) {
-			if (paused) {
-				// 레벨업 선택 중: 게임을 갱신하지 않고(남은 시간도 그대로) 두 명이 다 골랐는지만 본다
-				resumeIfAllSelected();
-			} else {
-				update();
-				if (!running) {
-					break; // 계산하는 동안 stopLoop()로 멈췄으면 더 보내지 않는다
+			try {
+				if (paused) {
+					// 레벨업 선택 중: 게임을 갱신하지 않고(남은 시간도 그대로) 두 명이 다 골랐는지만 본다
+					resumeIfAllSelected();
+				} else {
+					update();
+					if (!running) {
+						break; // 계산하는 동안 stopLoop()로 멈췄으면 더 보내지 않는다
+					}
+					server.WriteAll(makeState());
+					String result = checkResult(); // 이번 틱의 STATE를 보낸 뒤 승패를 본다 (레벨업보다 먼저)
+					if (result != null) {
+						finish(result);
+						break;
+					}
+					checkLevelUp(); // 이번 틱의 STATE를 보낸 뒤 레벨업하면 멈추고 LEVELUP을 보낸다
 				}
-				server.WriteAll(makeState());
-				String result = checkResult(); // 이번 틱의 STATE를 보낸 뒤 승패를 본다 (레벨업보다 먼저)
-				if (result != null) {
-					finish(result);
+				errorTicks = 0;
+			} catch (RuntimeException e) {
+				// 예상하지 못한 오류: 로그를 남기고 다음 틱에 다시 해 본다. 계속 나면 게임 오버로 끝낸다
+				errorTicks++;
+				System.out.println("게임 루프 오류 (" + errorTicks + "틱 연속): " + e);
+				e.printStackTrace();
+				if (errorTicks >= MAX_ERROR_TICKS) {
+					System.out.println("오류가 계속되어 게임을 끝냄");
+					finish(Protocol.RESULT_FAIL);
 					break;
 				}
-				checkLevelUp(); // 이번 틱의 STATE를 보낸 뒤 레벨업하면 멈추고 LEVELUP을 보낸다
 			}
 			// 정해진 간격을 지키도록, 계산에 걸린 시간만큼 덜 기다린다
 			next += Protocol.TICK_MS;
