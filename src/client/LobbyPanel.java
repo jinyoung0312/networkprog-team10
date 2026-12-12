@@ -242,7 +242,17 @@ public class LobbyPanel extends BackgroundPanel {
 			return;
 		}
 		String v = Protocol.SEP_VALUE;
-		conn.send(Protocol.READY, nameField.getText().trim() + v + color + v + weapon + v + (ready ? 1 : 0));
+		String name = nameField.getText().trim();
+		// 쉼표·세미콜론·| 는 메시지 구분 문자라 닉네임에 들어가면 서버가 값을 제대로 나눌 수 없다
+		if (name.contains(Protocol.SEP_VALUE) || name.contains(Protocol.SEP_ITEM) || name.contains(Protocol.SEP_TYPE)) {
+			if (ready) {
+				onReadyFail(Protocol.FAIL_BAD_NAME); // 준비는 서버에 묻지 않고 바로 안내 (서버도 BAD_NAME으로 답한다)
+				return;
+			}
+			// 색·무기만 바꿀 때는 닉네임을 저장하지 않으므로 구분 문자만 빼고 보낸다
+			name = name.replace(Protocol.SEP_VALUE, "").replace(Protocol.SEP_ITEM, "").replace(Protocol.SEP_TYPE, "");
+		}
+		conn.send(Protocol.READY, name + v + color + v + weapon + v + (ready ? 1 : 0));
 	}
 
 	// ----- 마지막 LOBBY 기준으로 부품 상태 갱신 -----

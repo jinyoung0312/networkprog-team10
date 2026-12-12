@@ -44,6 +44,8 @@ public class Assets {
 			loadWalk("player_C" + n);
 			loadWalk("monster_" + n);
 		}
+		loadWalk("boss_1"); // 보스 걷기 프레임 (없으면 도형으로 그림)
+		loadWalk("boss_2");
 		// TODO: (P3) 밤 바닥·weapon_5~6
 	}
 
@@ -75,6 +77,11 @@ public class Assets {
 	// 몬스터 걷기 프레임. type은 종류 번호 1~4 (없으면 null, 그때는 기본 그림을 쓴다)
 	public static BufferedImage[] monsterWalk(int type) {
 		return walks.get("monster_" + type);
+	}
+
+	// 보스 걷기 프레임. type은 Protocol.BOSS_DASHER(1) / BOSS_JUMPER(2). 없으면 null
+	public static BufferedImage[] bossWalk(int type) {
+		return walks.get("boss_" + type);
 	}
 
 	// 캐릭터 걷기 프레임. 없으면 null (그때는 서 있는 그림을 쓴다)

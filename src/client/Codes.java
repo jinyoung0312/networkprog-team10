@@ -42,6 +42,18 @@ public class Codes {
 		}
 	}
 
+	// 보스 이름 (화면 위 체력 바에 쓴다). 그림을 바꿔도 맞도록 행동으로 부른다 (game-design 3장)
+	public static String bossName(int type) {
+		switch (type) {
+		case Protocol.BOSS_DASHER:
+			return "보스 · 대시 검사";
+		case Protocol.BOSS_JUMPER:
+			return "보스 · 점프 대왕";
+		default:
+			return "보스";
+		}
+	}
+
 	// 시작 무기 이름
 	public static String weaponName(int type) {
 		switch (type) {
