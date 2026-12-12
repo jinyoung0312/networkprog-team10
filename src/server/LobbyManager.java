@@ -19,8 +19,9 @@ public class LobbyManager {
 
 	// 고를 수 있는 색(캐릭터 코드)과 시작 무기
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
+	// 파이어·아이스(5·6)는 P3. 게임 쪽은 5·6으로도 시작할 수 있다
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,
-			Protocol.WEAPON_SLASH };
+			Protocol.WEAPON_SLASH, Protocol.WEAPON_FLAME, Protocol.WEAPON_FREEZE };
 	// 닉네임 규칙: 1~8자, 한글·영문·숫자만 (구분 문자 | ; , + 와 공백이 섞이지 않게)
 	private static final String NAME_RULE = "[가-힣A-Za-z0-9]{1,8}";
 

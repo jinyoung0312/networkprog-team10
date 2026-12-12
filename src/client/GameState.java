@@ -38,6 +38,8 @@ public class GameState {
 		public int type; // 종류 번호 (Protocol.MONSTER_*)
 		public int x, y;
 		public boolean hit; // 최근에 맞았으면 true (12주차부터 오는 값. 없으면 false)
+		public boolean frozen; // 아이스에 맞아 얼어 있으면 true (P3. 없으면 false)
+		public boolean burned; // 파이어에 맞아 화상 중이면 true (P3. 없으면 false)
 	}
 
 	public static class WeaponInfo {
@@ -45,6 +47,7 @@ public class GameState {
 		public int x, y;
 		public int radius; // 서버가 충돌 판정에 쓰는 반지름. 그릴 때 지름 = 반지름×2
 		public int angle; // 방향(도). 소드 베기 등 (12주차부터 오는 값. 없으면 0)
+		public int width; // 부채꼴 전체 각도(도). 파이어·아이스만 (P3. 없으면 0)
 	}
 
 	public static class PlayerInfo {
@@ -89,6 +92,8 @@ public class GameState {
 				m.x = Integer.parseInt(v[2]);
 				m.y = Integer.parseInt(v[3]);
 				m.hit = v.length >= 5 && v[4].equals("1"); // 피격 값은 12주차부터
+				m.frozen = v.length >= 6 && v[5].equals("1"); // 얼음·화상 값은 P3 (모자라면 0으로 본다)
+				m.burned = v.length >= 7 && v[6].equals("1");
 				s.monsters.add(m);
 			} else if (kind.equals(Protocol.ITEM_WEAPON) && v.length >= 5) {
 				WeaponInfo w = new WeaponInfo();
@@ -97,6 +102,7 @@ public class GameState {
 				w.y = Integer.parseInt(v[3]);
 				w.radius = Integer.parseInt(v[4]);
 				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0; // 각도 값은 12주차부터
+				w.width = (v.length >= 7) ? Integer.parseInt(v[6]) : 0; // 폭은 파이어·아이스만
 				s.weapons.add(w);
 			} else if (kind.equals(Protocol.ITEM_BOSS) && v.length >= 7) {
 				BossInfo b = new BossInfo();
