@@ -78,6 +78,7 @@ public class GamePanel extends JPanel {
 	private static final int WALK_HOLD_MS = 150; // 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
 	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
 	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
+	private final String[] nameOf = { null, "", "" }; // 시작할 때 LOBBY의 닉네임 (결과 창 통계에 쓴다)
 
 	// 지금 눌린 방향키
 	private boolean up, down, left, right;
@@ -164,6 +165,7 @@ public class GamePanel extends JPanel {
 		for (int id = 1; id < colorOf.length; id++) {
 			LobbyState.Entry e = lobby.find(id);
 			colorOf[id] = (e != null) ? e.color : (id == 2 ? Protocol.CHAR_2 : Protocol.CHAR_1);
+			nameOf[id] = (e != null && e.name != null && !e.name.isEmpty()) ? e.name : "플레이어 " + id;
 		}
 		state = null;
 		result = null; // 지난 게임의 결과 창·레벨업 창이 새 게임에 남지 않게
@@ -207,8 +209,26 @@ public class GamePanel extends JPanel {
 		}
 	}
 
+	// 결과 창 통계: GAMEOVER 5번째 값부터 플레이어 ID 순서로 {ID, 처치 수, 피해량}. 없으면(예전 서버) 빈 목록
+	private java.util.List<int[]> resultStats() {
+		java.util.List<int[]> list = new java.util.ArrayList<>();
+		String[] v = result;
+		if (v == null) {
+			return list;
+		}
+		for (int i = 4; i + 2 < v.length; i += 3) {
+			try {
+				list.add(new int[] { Integer.parseInt(v[i].trim()), Integer.parseInt(v[i + 1].trim()),
+						Integer.parseInt(v[i + 2].trim()) });
+			} catch (NumberFormatException e) {
+				break; // 형식이 다르면 통계는 보여 주지 않는다
+			}
+		}
+		return list;
+	}
+
 	private Rectangle resultBox() {
-		int w = 440, h = 300;
+		int w = 440, h = resultStats().isEmpty() ? 300 : 440; // 통계가 있으면 그만큼 길게
 		return new Rectangle((getWidth() - w) / 2, (getHeight() - h) / 2, w, h);
 	}
 
@@ -256,6 +276,8 @@ public class GamePanel extends JPanel {
 			g.drawString(rows[i][1], b.x + b.width - 110 - fm.stringWidth(rows[i][1]), y);
 		}
 
+		drawResultStats(g, b);
+
 		Rectangle r = lobbyButtonRect();
 		g.setColor(new Color(60, 40, 70));
 		g.fillRoundRect(r.x, r.y, r.width, r.height, 20, 20);
@@ -271,6 +293,66 @@ public class GamePanel extends JPanel {
 	}
 
 	// 초 → 분:초
+	// 두 플레이어의 처치 수·가한 피해량을 나란히 (game-design 6-1). 내 줄을 강조하고, 더 큰 값에 ★
+	private void drawResultStats(Graphics2D g, Rectangle b) {
+		java.util.List<int[]> stats = resultStats();
+		if (stats.isEmpty()) {
+			return;
+		}
+		int maxKills = 0, maxDamage = 0;
+		for (int[] st : stats) {
+			maxKills = Math.max(maxKills, st[1]);
+			maxDamage = Math.max(maxDamage, st[2]);
+		}
+		int left = b.x + 34, right = b.x + b.width - 34;
+		int colKills = b.x + 290, colDamage = right; // 오른쪽 맞춤 기준
+		int y = b.y + 250;
+		g.setColor(new Color(225, 200, 160));
+		g.fillRect(left, y - 22, right - left, 2); // 위 통계와 나누는 선
+		g.setFont(UiFont.of(Font.BOLD, 14));
+		FontMetrics fm = g.getFontMetrics();
+		g.setColor(new Color(140, 120, 110));
+		g.drawString("처치", colKills - fm.stringWidth("처치"), y);
+		g.drawString("가한 피해", colDamage - fm.stringWidth("가한 피해"), y);
+		y += 10;
+		for (int[] st : stats) {
+			int id = st[0];
+			boolean me = id == myId;
+			if (me) { // 내 줄 강조
+				g.setColor(new Color(255, 230, 150));
+				g.fillRoundRect(left - 8, y, right - left + 16, 34, 12, 12);
+			}
+			String code = (id > 0 && id < colorOf.length) ? colorOf[id] : Protocol.CHAR_1;
+			g.setColor(Codes.colorOf(code)); // 색 점
+			g.fillOval(left + 2, y + 9, 16, 16);
+			g.setColor(new Color(90, 60, 70));
+			g.drawOval(left + 2, y + 9, 16, 16);
+			String name = (id > 0 && id < nameOf.length) ? nameOf[id] : "플레이어 " + id;
+			if (me) {
+				name += " (나)";
+			}
+			g.setFont(UiFont.of(Font.BOLD, 17));
+			fm = g.getFontMetrics();
+			g.setColor(new Color(70, 50, 60));
+			g.drawString(name, left + 26, y + 23);
+			drawStatValue(g, st[1] + "마리", st[1] == maxKills && stats.size() > 1 && st[1] > 0, colKills, y + 23);
+			drawStatValue(g, String.format("%,d", st[2]), st[2] == maxDamage && stats.size() > 1 && st[2] > 0, colDamage, y + 23);
+			y += 40;
+		}
+	}
+
+	// 오른쪽 맞춤 값. best면 금색 ★을 붙인다 (같으면 둘 다)
+	private void drawStatValue(Graphics2D g, String text, boolean best, int rightX, int baseY) {
+		g.setFont(UiFont.of(Font.BOLD, 17));
+		FontMetrics fm = g.getFontMetrics();
+		g.setColor(best ? new Color(200, 120, 20) : new Color(70, 50, 60));
+		g.drawString(text, rightX - fm.stringWidth(text), baseY);
+		if (best) {
+			g.setColor(new Color(235, 170, 30));
+			g.drawString("★", rightX - fm.stringWidth(text) - fm.stringWidth("★") - 3, baseY);
+		}
+	}
+
 	private static String timeText(String sec) {
 		try {
 			int t = Integer.parseInt(sec.trim());
@@ -623,6 +705,7 @@ public class GamePanel extends JPanel {
 		if (me != null) {
 			drawPlayer(g, me, camX, camY, true);
 		}
+		drawLabels(g, s, camX, camY); // 이름표는 두 몸통을 다 그린 뒤에 (서로 가리지 않게)
 		for (WeaponInfo w : s.weapons) {
 			if (w.type != Protocol.WEAPON_AREA) {
 				drawWeapon(g, w, camX, camY, s);
@@ -1077,31 +1160,82 @@ public class GamePanel extends JPanel {
 			g.setStroke(new BasicStroke(1));
 		}
 
-		// 머리 위 이름과 체력 바
+		if (p.down) {
+			drawReviveRing(g, p, sx, sy, half); // 이름표와 바는 drawLabels에서 (겹치지 않게 자리를 정한 뒤)
+		}
+	}
+
+	// ----- 머리 위 이름표 -----
+	// 부활시키려고 붙어 서면 두 사람의 이름·바·부활 원호가 겹쳐 보였다.
+	// 그래서 쓰러진 사람의 이름표는 무덤 아래에 두고, 그래도 두 이름표가 겹치면 상대 것을 한 줄 더 밀어 낸다
+	private static final int LABEL_W = 70, LABEL_H = 22; // 이름 + 바 한 덩어리 크기 (겹침 판단용)
+
+	private void drawLabels(Graphics2D g, GameState s, int camX, int camY) {
+		int half = PLAYER_SIZE / 2;
+		java.util.List<PlayerInfo> order = new java.util.ArrayList<>();
+		PlayerInfo me = s.findPlayer(myId);
+		if (me != null) {
+			order.add(me); // 내 이름표 자리를 먼저 정하고, 상대가 비켜 간다
+		}
+		for (PlayerInfo p : s.players) {
+			if (p.id != myId) {
+				order.add(p);
+			}
+		}
+		java.util.List<Rectangle> placed = new java.util.ArrayList<>();
+		for (PlayerInfo p : s.players) { // 캐릭터 몸통 위에도 이름표를 올리지 않는다
+			placed.add(new Rectangle(p.x - camX - half, p.y - camY - half, PLAYER_SIZE, PLAYER_SIZE));
+		}
+		for (PlayerInfo p : order) {
+			int sx = p.x - camX, sy = p.y - camY;
+			// 이름 글자의 바닥선 y: 살아 있으면 머리 위, 쓰러졌으면 무덤 아래(부활 원호 바깥)
+			int nameY = p.down ? sy + half + 20 : sy - half - 12;
+			int step = p.down ? LABEL_H : -LABEL_H; // 겹치면 밀어 낼 방향 (쓰러진 사람은 아래로, 아니면 위로)
+			Rectangle r = new Rectangle(sx - LABEL_W / 2, nameY - 12, LABEL_W, LABEL_H);
+			for (int tries = 0; tries < 4 && overlapsAny(r, placed); tries++) {
+				nameY += step;
+				r.y += step;
+			}
+			placed.add(r);
+			drawLabel(g, p, sx, nameY, p.id == myId);
+		}
+	}
+
+	private static boolean overlapsAny(Rectangle r, java.util.List<Rectangle> list) {
+		for (Rectangle o : list) {
+			if (o.intersects(r)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// 이름(바닥선 nameY)과 그 바로 아래 바: 살아 있으면 체력, 쓰러졌으면 부활 진행도
+	private void drawLabel(Graphics2D g, PlayerInfo p, int sx, int nameY, boolean isMe) {
 		String name = isMe ? "나 (P" + p.id + ")" : "P" + p.id;
 		if (p.down) {
-			name += " - 쓰러짐";
+			name += p.revive > 0 ? " - 부활 중" : " - 쓰러짐";
 		}
 		g.setFont(UiFont.of(Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
+		g.setColor(new Color(0, 0, 0, 120)); // 바닥이 밝아도 읽히게 그림자
+		g.drawString(name, sx - fm.stringWidth(name) / 2 + 1, nameY + 1);
 		g.setColor(Color.WHITE);
-		g.drawString(name, sx - fm.stringWidth(name) / 2, sy - half - 12);
+		g.drawString(name, sx - fm.stringWidth(name) / 2, nameY);
 		if (p.down) {
-			drawRevive(g, p, sx, sy, half);
+			drawBar(g, sx - 20, nameY + 3, 40, 5, p.revive, 100, p.revive > 0 ? new Color(120, 230, 120) : Color.GRAY);
 		} else {
-			drawBar(g, sx - 20, sy - half - 9, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
+			drawBar(g, sx - 20, nameY + 3, 40, 5, p.hp, p.maxHp, new Color(230, 70, 70));
 		}
 	}
 
 	// 부활 게이지: 쓰러진 플레이어의 부활 진행도(P의 마지막 값, 0~100)가 0보다 크면 무덤 위에 그린다
 	// (docs/protocol.md 3장). 진행도는 서버가 계산하고 화면은 받은 값만 그린다
-	private void drawRevive(Graphics2D g, PlayerInfo p, int sx, int sy, int half) {
+	private void drawReviveRing(Graphics2D g, PlayerInfo p, int sx, int sy, int half) {
 		if (p.revive <= 0) {
-			drawBar(g, sx - 20, sy - half - 9, 40, 5, 0, 100, Color.GRAY); // 빈 체력 바
 			return;
 		}
 		Color c = new Color(120, 230, 120);
-		drawBar(g, sx - 20, sy - half - 9, 40, 5, p.revive, 100, c);
 		// 무덤 둘레에 진행도만큼 원호 (12시 방향부터 시계 방향)
 		int r = half + 6;
 		Graphics2D g2 = (Graphics2D) g.create();
