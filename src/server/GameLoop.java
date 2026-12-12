@@ -240,7 +240,22 @@ public class GameLoop extends Thread {
 		}
 		long elapsedMs = TIME_LIMIT_SEC * 1000L - Math.max(remainMs, 0);
 		int survived = (int) Math.min(TIME_LIMIT_SEC, elapsedMs / 1000); // 생존 시간(초)
-		server.endGame(result, survived, kills, level);
+		server.endGame(result, survived, kills, level, playerStats());
+	}
+
+	// 결과 화면 통계: ID,처치수,피해량,ID,처치수,피해량 (ID 순서. GAMEOVER 끝에 붙는다)
+	private String playerStats() {
+		String v = Protocol.SEP_VALUE;
+		Player[] sorted = players.clone();
+		java.util.Arrays.sort(sorted, (a, b) -> Integer.compare(a.getId(), b.getId()));
+		StringBuilder sb = new StringBuilder();
+		for (Player p : sorted) {
+			if (sb.length() > 0) {
+				sb.append(v);
+			}
+			sb.append(p.getId()).append(v).append(p.getKills()).append(v).append(p.getDamageDealt());
+		}
+		return sb.toString();
 	}
 
 	// 한 틱 갱신
@@ -291,7 +306,7 @@ public class GameLoop extends Thread {
 		while (it.hasNext()) {
 			Monster m = it.next();
 			int dmg = m.takeBurnDamage();
-			if (dmg > 0 && m.takeDamage(dmg)) {
+			if (dmg > 0 && hit(m, dmg, m.getBurnOwner())) {
 				it.remove();
 				onMonsterKilled(m);
 			}
@@ -421,6 +436,18 @@ public class GameLoop extends Thread {
 		return level * EXP_PER_LEVEL;
 	}
 
+	// 무기로 몬스터에게 피해를 준다. 처치하면 true (목록에서 빼고 onMonsterKilled를 부르는 일은 부른 쪽이 한다)
+	// 결과 화면 통계: 피해를 준 플레이어(by)에게 실제로 깎은 체력만큼 피해량을, 처치했으면 처치 수를 더한다
+	// (남은 체력보다 큰 피해는 남은 체력까지만 센다. by가 null이면 세지 않는다)
+	private boolean hit(Monster m, int dmg, Player by) {
+		int dealt = Math.min(dmg, Math.max(m.getHp(), 0));
+		boolean dead = m.takeDamage(dmg);
+		if (by != null) {
+			by.addStats(dealt, dead);
+		}
+		return dead;
+	}
+
 	// 두 원(중심, 반지름)이 겹치는지. 충돌 판정은 모두 이것으로 한다
 	private static boolean touching(double x1, double y1, int r1, double x2, double y2, int r2) {
 		double dx = x1 - x2, dy = y1 - y2;
@@ -479,7 +506,7 @@ public class GameLoop extends Thread {
 				if (!pr.canHit(m) || !touching(pr.getX(), pr.getY(), pr.getRadius(), m.getX(), m.getY(), m.getRadius())) {
 					continue;
 				}
-				if (m.takeDamage(pr.getDamage())) {
+				if (hit(m, pr.getDamage(), findPlayer(pr.getOwnerId()))) {
 					mit.remove();
 					onMonsterKilled(m);
 				}
@@ -536,7 +563,7 @@ public class GameLoop extends Thread {
 		Iterator<Monster> it = monsters.iterator();
 		while (it.hasNext()) {
 			Monster m = it.next();
-			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && m.takeDamage(damage)) {
+			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && hit(m, damage, p)) {
 				it.remove();
 				onMonsterKilled(m);
 			}
@@ -558,7 +585,7 @@ public class GameLoop extends Thread {
 					continue;
 				}
 				b.onHit(m);
-				if (m.takeDamage(b.getDamage())) {
+				if (hit(m, b.getDamage(), b.getOwner())) {
 					it.remove();
 					onMonsterKilled(m);
 				}
@@ -588,7 +615,7 @@ public class GameLoop extends Thread {
 			if (!full && front < 0) {
 				continue;
 			}
-			if (m.takeDamage(damage)) {
+			if (hit(m, damage, p)) {
 				it.remove();
 				onMonsterKilled(m);
 			}
@@ -639,11 +666,11 @@ public class GameLoop extends Thread {
 				continue;
 			}
 			if (b.isFlame()) {
-				m.burn(b.getBurnDamage());
+				m.burn(b.getBurnDamage(), b.getOwner());
 			} else {
 				m.freeze(b.getFreezeTicks());
 			}
-			if (m.takeDamage(b.getDamage())) {
+			if (hit(m, b.getDamage(), b.getOwner())) {
 				it.remove();
 				onMonsterKilled(m);
 			}

@@ -51,6 +51,9 @@ public class Player {
 	private int hurtTimer = 0; // 다시 맞을 수 있을 때까지 남은 틱
 	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
 	private final HashMap<String, Integer> upgradeCount = new HashMap<>(); // 업그레이드 코드별로 고른 횟수
+	// 결과 화면 통계 (P3): 이 플레이어의 무기로 처치한 수와 몬스터에게 실제로 깎은 체력의 합
+	private int kills = 0;
+	private long damageDealt = 0;
 
 	public Player(int id, double x, double y, int startWeapon) {
 		this.id = id;
@@ -82,6 +85,22 @@ public class Player {
 	// 보는 방향 (Protocol.DIR_LEFT / DIR_RIGHT). 소드가 근처에 몬스터가 없을 때 이쪽으로 벤다
 	public String getDir() {
 		return dir;
+	}
+
+	// 무기로 몬스터를 때렸을 때 게임 루프가 부른다. dealt: 실제로 깎은 체력, killed: 이 피해로 처치했으면 true
+	public void addStats(int dealt, boolean killed) {
+		damageDealt += dealt;
+		if (killed) {
+			kills++;
+		}
+	}
+
+	public int getKills() {
+		return kills;
+	}
+
+	public long getDamageDealt() {
+		return damageDealt;
 	}
 
 	// 업그레이드 코드를 고른 횟수

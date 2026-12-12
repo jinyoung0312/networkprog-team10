@@ -40,6 +40,7 @@ public class Monster {
 	protected int freezeTimer = 0; // 얼어 있는 남은 틱. 0보다 크면 움직이지 않고 닿아도 피해가 없다 (보스는 느려진 남은 틱)
 	private int burnTimer = 0; // 화상이 남은 틱
 	private int burnDamage = 0; // 화상 피해 (Weapon.BURN_EVERY틱마다)
+	private Player burnOwner = null; // 화상을 입힌 플레이어 (결과 화면 통계에서 화상 피해를 이 사람 몫으로 센다)
 
 	// 브론토 버트: 흔들리기 전 위치(이 점이 플레이어 쪽으로 곧장 간다)와 물결 진행 틱
 	private double baseX, baseY;
@@ -170,13 +171,19 @@ public class Monster {
 	}
 
 	// 파이어에 맞았을 때: 화상. 이미 화상 중이면 피해는 겹치지 않고 남은 시간만 다시 채운다 (피해는 더 큰 쪽)
-	public void burn(int dmg) {
+	// owner: 불을 뿜은 플레이어. 마지막으로 불을 맞힌 사람의 몫으로 센다
+	public void burn(int dmg, Player owner) {
+		burnOwner = owner;
 		if (burnTimer == 0) {
 			burnDamage = dmg;
 		} else {
 			burnDamage = Math.max(burnDamage, dmg);
 		}
 		burnTimer = Weapon.BURN_TICKS;
+	}
+
+	public Player getBurnOwner() {
+		return burnOwner;
 	}
 
 	// 매 틱 부른다. 이번 틱에 받을 화상 피해를 돌려준다 (없으면 0). 피해 주기·처치는 게임 루프가 한다
