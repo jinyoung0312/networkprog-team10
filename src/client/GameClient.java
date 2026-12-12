@@ -221,11 +221,12 @@ public class GameClient extends JFrame implements MessageListener {
 			String[] v = data.split(Protocol.SEP_VALUE);
 			int mapW = Integer.parseInt(v[0].trim());
 			int mapH = Integer.parseInt(v[1].trim());
+			int timeLimit = (v.length >= 3) ? Integer.parseInt(v[2].trim()) : 600;
 			ServerConnection c = conn;
 			LobbyState ls = lastLobby; // STATE에는 색이 없어서, 시작 직전 마지막 LOBBY의 색으로 그린다
 			SwingUtilities.invokeLater(() -> {
 				cards.show(root, SCREEN_GAME);
-				gamePanel.startGame(c, myId, mapW, mapH, ls);
+				gamePanel.startGame(c, myId, mapW, mapH, timeLimit, ls);
 			});
 			break;
 		}

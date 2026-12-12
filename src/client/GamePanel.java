@@ -45,6 +45,8 @@ public class GamePanel extends JPanel {
 	private static final int BOSS_JUMP_HEIGHT = 80; // 점프 꼭대기에서 그림을 띄우는 높이(px)
 	private static final int BOSS_SHOCK_MS = 300; // 착지 충격파가 퍼지며 흐려지는 시간 (서버의 상태 3과 같은 0.3초)
 	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) }; // 그림이 없을 때 (1, 2)
+	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버의 밤 난이도와 같은 시각)
+	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -55,6 +57,7 @@ public class GamePanel extends JPanel {
 	private ServerConnection conn;
 	private int myId; // JOIN_OK로 받은 내 ID (카메라 기준)
 	private int mapW, mapH; // START로 받은 맵 크기
+	private int timeLimit = 600; // START로 받은 제한 시간(초). 경과 시간 = 제한 시간 - 남은 시간
 
 	private volatile GameState state = null; // 가장 최근에 받은 STATE (수신 스레드가 통째로 바꿔 끼운다)
 	// 플레이어 ID별 마지막으로 체력이 줄어든 시각 (피격 효과용). 인덱스 = ID (1, 2)
@@ -148,7 +151,8 @@ public class GamePanel extends JPanel {
 
 	// START를 받았을 때 GameClient가 부른다
 	// lobby: 시작 직전 마지막으로 받은 LOBBY. 플레이어 색은 이것으로 정한다 (게임 중에는 바뀌지 않음)
-	public void startGame(ServerConnection conn, int myId, int mapW, int mapH, LobbyState lobby) {
+	public void startGame(ServerConnection conn, int myId, int mapW, int mapH, int timeLimit, LobbyState lobby) {
+		this.timeLimit = timeLimit;
 		this.conn = conn;
 		this.myId = myId;
 		this.mapW = mapW;
@@ -581,7 +585,7 @@ public class GamePanel extends JPanel {
 		int camX = (me != null ? me.x : mapW / 2) - getWidth() / 2;
 		int camY = (me != null ? me.y : mapH / 2) - getHeight() / 2;
 
-		drawMap(g, camX, camY);
+		drawMap(g, camX, camY, nightLevel(s));
 
 		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
 		for (WeaponInfo w : s.weapons) {
@@ -927,8 +931,20 @@ public class GamePanel extends JPanel {
 	}
 
 	// 맵 바닥과 경계
-	private void drawMap(Graphics2D g, int camX, int camY) {
+	// 밤이 된 정도 0~1: 경과 5:00까지 0, 5:30부터 1. 남은 시간(T 항목)으로 정해서 프로토콜을 바꿀 필요가 없다
+	private float nightLevel(GameState s) {
+		int elapsed = timeLimit - s.remainSec;
+		return Math.max(0f, Math.min(1f, (elapsed - NIGHT_START_SEC) / (float) NIGHT_FADE_SEC));
+	}
+
+	// night: 밤 바닥을 낮 바닥 위에 얼마나 진하게 겹칠지 (0이면 낮만, 1이면 밤만)
+	private void drawMap(Graphics2D g, int camX, int camY, float night) {
 		BufferedImage tile = Assets.background();
+		BufferedImage nightTile = Assets.backgroundNight();
+		if (night >= 1f && nightTile != null) {
+			tile = nightTile; // 완전히 밤이면 밤 바닥만 그린다
+			night = 0f;
+		}
 		int step = (tile != null) ? BG_TILE : TILE;
 		// 화면에 보이는 타일 범위만 그린다
 		int startX = Math.max(0, (camX / step) * step);
@@ -941,6 +957,12 @@ public class GamePanel extends JPanel {
 				int sy = y - camY;
 				if (tile != null) {
 					g.drawImage(tile, sx, sy, step, step, null);
+					if (night > 0f && nightTile != null) { // 바뀌는 30초 동안은 밤 바닥을 점점 진하게 겹친다
+						java.awt.Composite old = g.getComposite();
+						g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, night));
+						g.drawImage(nightTile, sx, sy, step, step, null);
+						g.setComposite(old);
+					}
 				} else {
 					// 그림이 없으면 체크무늬로 대신 그린다 (움직이는 게 잘 보이게)
 					boolean dark = ((x / TILE) + (y / TILE)) % 2 == 0;

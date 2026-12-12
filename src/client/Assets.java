@@ -29,6 +29,7 @@ public class Assets {
 		loadOne("player_C4.png");
 		loadOne("grave.png");
 		loadOne("background.png");
+		loadOne("background_night.png"); // 밤 바닥 (P3, 없으면 밤에도 낮 바닥)
 		loadOne("title_bg.png"); // 화면 배경 (접속·메인, 로비, 랭킹)
 		loadOne("lobby_bg.png");
 		loadOne("ranking_bg.png");
@@ -163,5 +164,9 @@ public class Assets {
 	// 맵 바닥 타일 (없으면 null)
 	public static BufferedImage background() {
 		return images.get("background.png");
+	}
+
+	public static BufferedImage backgroundNight() {
+		return images.get("background_night.png");
 	}
 }
