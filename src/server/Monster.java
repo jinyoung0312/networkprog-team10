@@ -36,6 +36,11 @@ public class Monster {
 	protected double x, y; // 맵 위치(px). 충돌 판정과 STATE에 쓰는 실제 위치 (보스가 움직일 때도 쓴다)
 	private int hitTimer = 0; // 피격 표시가 남은 틱
 
+	// 아이스·파이어 (P3, docs/game-design.md 4-2). 얼음과 화상은 서로 영향을 주지 않는다
+	protected int freezeTimer = 0; // 얼어 있는 남은 틱. 0보다 크면 움직이지 않고 닿아도 피해가 없다 (보스는 느려진 남은 틱)
+	private int burnTimer = 0; // 화상이 남은 틱
+	private int burnDamage = 0; // 화상 피해 (Weapon.BURN_EVERY틱마다)
+
 	// 브론토 버트: 흔들리기 전 위치(이 점이 플레이어 쪽으로 곧장 간다)와 물결 진행 틱
 	private double baseX, baseY;
 	private int waveTick;
@@ -149,8 +154,39 @@ public class Monster {
 		return hp;
 	}
 
+	// 닿았을 때 피해. 얼어 있으면 0
 	public int getDamage() {
-		return damage;
+		return isFrozen() ? 0 : damage;
+	}
+
+	// 얼어 있는지 (보스는 얼지 않으므로 Boss가 false로 바꾼다)
+	public boolean isFrozen() {
+		return freezeTimer > 0;
+	}
+
+	// 아이스에 맞았을 때: ticks 동안 얼린다. 이미 얼어 있으면 더 긴 쪽으로 (보스는 Boss가 느려지게 바꾼다)
+	public void freeze(int ticks) {
+		freezeTimer = Math.max(freezeTimer, ticks);
+	}
+
+	// 파이어에 맞았을 때: 화상. 이미 화상 중이면 피해는 겹치지 않고 남은 시간만 다시 채운다 (피해는 더 큰 쪽)
+	public void burn(int dmg) {
+		if (burnTimer == 0) {
+			burnDamage = dmg;
+		} else {
+			burnDamage = Math.max(burnDamage, dmg);
+		}
+		burnTimer = Weapon.BURN_TICKS;
+	}
+
+	// 매 틱 부른다. 이번 틱에 받을 화상 피해를 돌려준다 (없으면 0). 피해 주기·처치는 게임 루프가 한다
+	// 화상 시간 2초 동안 0.5초마다: 남은 틱이 45·30·15·0이 되는 틱에 피해 (총 4번)
+	public int takeBurnDamage() {
+		if (burnTimer == 0) {
+			return 0;
+		}
+		burnTimer--;
+		return (burnTimer % Weapon.BURN_EVERY == 0) ? burnDamage : 0;
 	}
 
 	public int getExp() {
@@ -164,10 +200,13 @@ public class Monster {
 		return hp <= 0;
 	}
 
-	// 매 틱 부른다 (쫓아갈 플레이어가 없어도). 피격 표시 시간을 줄인다
+	// 매 틱 부른다 (쫓아갈 플레이어가 없어도). 피격 표시·얼음 시간을 줄인다
 	public void tick() {
 		if (hitTimer > 0) {
 			hitTimer--;
+		}
+		if (freezeTimer > 0) {
+			freezeTimer--;
 		}
 	}
 
@@ -250,9 +289,10 @@ public class Monster {
 		}
 	}
 
-	// STATE의 M 항목: M,종류,x,y,피격 (피격: 최근 HIT_SHOW_TICKS 안에 무기에 맞았으면 1)
+	// STATE의 M 항목: M,종류,x,y,피격,얼음,화상 (피격: 최근 HIT_SHOW_TICKS 안에 무기에 맞았으면 1. 얼음·화상: 그 상태면 1)
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		return Protocol.ITEM_MONSTER + v + type + v + Math.round(x) + v + Math.round(y) + v + (hitTimer > 0 ? 1 : 0);
+		return Protocol.ITEM_MONSTER + v + type + v + Math.round(x) + v + Math.round(y) + v + (hitTimer > 0 ? 1 : 0) + v
+				+ (isFrozen() ? 1 : 0) + v + (burnTimer > 0 ? 1 : 0);
 	}
 }

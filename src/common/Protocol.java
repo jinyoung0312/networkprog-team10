@@ -62,8 +62,8 @@ public class Protocol {
 	// STATE 항목 종류 (항목 맨 앞 글자)
 	public static final String ITEM_TEAM = "T"; // 팀 정보
 	public static final String ITEM_PLAYER = "P"; // 플레이어
-	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격 (피격: 최근 3틱 안에 무기에 맞았으면 1)
-	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도 (방향이 없는 무기는 각도 0)
+	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격,얼음,화상 (피격: 최근 3틱 안에 무기에 맞았으면 1, 얼음·화상: 그 상태면 1)
+	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도[,폭] (방향이 없는 무기는 각도 0. 불 뿜기·냉기만 끝에 부채꼴 폭(도))
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
 	public static final String ITEM_BOSS = "B"; // 보스: B,종류,x,y,체력,최대체력,상태
 
@@ -99,12 +99,16 @@ public class Protocol {
 	public static final int WEAPON_BOOMERANG = 2; // 부메랑 (던지면 날아갔다가 돌아옴)
 	public static final int WEAPON_AREA = 3; // 범위 공격 (주변 지속 피해, 그림 없이 반투명 원)
 	public static final int WEAPON_SLASH = 4; // 베기 (앞쪽 반원)
+	public static final int WEAPON_FLAME = 5; // 불 뿜기 (앞쪽 부채꼴, 화상) (P3)
+	public static final int WEAPON_FREEZE = 6; // 냉기 (앞쪽 부채꼴, 얼림) (P3)
 
 	// 업그레이드 코드 (LEVELUP의 후보). 상수 이름은 코드 값과 같다. 효과와 최대 횟수는 docs/game-design.md 5장
 	public static final String W_SHOT = "W_SHOT"; // 투사체 무기 얻기/레벨 +1
 	public static final String W_BOOMERANG = "W_BOOMERANG"; // 부메랑 무기 얻기/레벨 +1
 	public static final String W_AREA = "W_AREA"; // 범위 공격 무기 얻기/레벨 +1
 	public static final String W_SLASH = "W_SLASH"; // 베기 무기 얻기/레벨 +1
+	public static final String W_FLAME = "W_FLAME"; // 불 뿜기 무기 얻기/레벨 +1 (P3)
+	public static final String W_FREEZE = "W_FREEZE"; // 냉기 무기 얻기/레벨 +1 (P3)
 	public static final String U_MAXHP = "U_MAXHP"; // 최대 체력
 	public static final String U_SPEED = "U_SPEED"; // 이동 속도
 	public static final String U_POWER = "U_POWER"; // 공격력
