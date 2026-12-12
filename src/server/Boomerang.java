@@ -39,6 +39,10 @@ public class Boomerang {
 		this.damage = damage;
 	}
 
+	public Player getOwner() {
+		return owner;
+	}
+
 	public double getX() {
 		return x;
 	}

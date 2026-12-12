@@ -23,6 +23,16 @@ public class GameState {
 	public final List<MonsterInfo> monsters = new ArrayList<>();
 	public final List<WeaponInfo> weapons = new ArrayList<>();
 	public final List<int[]> gems = new ArrayList<>(); // G 항목: 경험치 보석 위치 {x, y}
+	public final List<BossInfo> bosses = new ArrayList<>(); // B 항목: 보스 (0~2마리)
+
+	public static class BossInfo {
+		public int type; // 종류 번호 (Protocol.BOSS_DASHER / BOSS_JUMPER)
+		public int x, y; // 바닥 위치 (점프 중에도 그림자가 있는 곳)
+		public int hp, maxHp;
+		public int state; // Protocol.BOSS_STATE_* (0 쫓아옴, 1 대시, 2 점프, 3 막 착지)
+		public boolean hasTarget; // 점프 도착점이 왔는지 (서버가 붙여 줄 때만)
+		public int targetX, targetY; // 점프해서 떨어질 곳
+	}
 
 	public static class MonsterInfo {
 		public int type; // 종류 번호 (Protocol.MONSTER_*)
@@ -47,7 +57,7 @@ public class GameState {
 	}
 
 	// STATE의 데이터 부분을 파싱한다. 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
-	// 모르는 항목(P3의 B 등 아직 안 만든 것)은 건너뛴다
+	// 모르는 항목은 건너뛰고, 항목 끝에 모르는 값이 더 붙어 있으면 무시한다
 	public static GameState parse(String data) {
 		GameState s = new GameState();
 		for (String item : data.split(Protocol.SEP_ITEM)) {
@@ -88,11 +98,35 @@ public class GameState {
 				w.radius = Integer.parseInt(v[4]);
 				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0; // 각도 값은 12주차부터
 				s.weapons.add(w);
+			} else if (kind.equals(Protocol.ITEM_BOSS) && v.length >= 7) {
+				BossInfo b = new BossInfo();
+				b.type = Integer.parseInt(v[1]);
+				b.x = Integer.parseInt(v[2]);
+				b.y = Integer.parseInt(v[3]);
+				b.hp = Integer.parseInt(v[4]);
+				b.maxHp = Integer.parseInt(v[5]);
+				b.state = Integer.parseInt(v[6]);
+				if (v.length >= 9) { // 점프 도착점 (팀원과 정한 (나)안: 끝에 x,y를 붙임. 없으면 표시 안 함)
+					b.hasTarget = true;
+					b.targetX = Integer.parseInt(v[7]);
+					b.targetY = Integer.parseInt(v[8]);
+				}
+				s.bosses.add(b);
 			} else if (kind.equals(Protocol.ITEM_GEM) && v.length >= 3) {
 				s.gems.add(new int[] { Integer.parseInt(v[1]), Integer.parseInt(v[2]) });
 			}
 		}
 		return s;
+	}
+
+	// 종류로 보스 찾기 (보스는 종류마다 한 마리라 종류가 곧 ID다)
+	public BossInfo findBoss(int type) {
+		for (BossInfo b : bosses) {
+			if (b.type == type) {
+				return b;
+			}
+		}
+		return null;
 	}
 
 	// ID로 플레이어 찾기 (카메라 기준이 되는 내 캐릭터 찾을 때)

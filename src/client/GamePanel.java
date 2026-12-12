@@ -21,6 +21,7 @@ import java.awt.image.BufferedImage;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
+import client.GameState.BossInfo;
 import client.GameState.MonsterInfo;
 import client.GameState.PlayerInfo;
 import client.GameState.WeaponInfo;
@@ -37,6 +38,15 @@ public class GamePanel extends JPanel {
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
 	private static final int TILE = 64; // 바닥 그림이 없을 때 체크무늬 한 칸 크기
 	private static final double SHOT_DRAW_SCALE = 1.5; // 별 탄환 그림을 판정 크기보다 크게 그리는 배율
+	// 보스 (docs/game-design.md 3장, 9-2·9-3)
+	private static final int BOSS_FLASH_MS = 100; // 체력이 줄었을 때 하얗게 보이는 시간 (9-3: 0.1초)
+	private static final int BOSS_FRAME_MS = 250; // 보스 걷기 프레임 한 장 시간 (크고 느려서 몬스터보다 천천히)
+	private static final int BOSS_JUMP_MS = 1000; // 점프 시간 (서버 30틱 = 1초). 그림을 띄우는 높이 계산에만 쓴다
+	private static final int BOSS_JUMP_HEIGHT = 80; // 점프 꼭대기에서 그림을 띄우는 높이(px)
+	private static final int BOSS_SHOCK_MS = 300; // 착지 충격파가 퍼지며 흐려지는 시간 (서버의 상태 3과 같은 0.3초)
+	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) }; // 그림이 없을 때 (1, 2)
+	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버의 밤 난이도와 같은 시각)
+	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -47,12 +57,17 @@ public class GamePanel extends JPanel {
 	private ServerConnection conn;
 	private int myId; // JOIN_OK로 받은 내 ID (카메라 기준)
 	private int mapW, mapH; // START로 받은 맵 크기
+	private int timeLimit = 600; // START로 받은 제한 시간(초). 경과 시간 = 제한 시간 - 남은 시간
 
 	private volatile GameState state = null; // 가장 최근에 받은 STATE (수신 스레드가 통째로 바꿔 끼운다)
 	// 플레이어 ID별 마지막으로 체력이 줄어든 시각 (피격 효과용). 인덱스 = ID (1, 2)
 	private final long[] hitTime = new long[3];
 	// 플레이어별로 마지막으로 위치가 바뀐 시각 (걷기 프레임을 돌릴지 정한다. 플레이어 ID 1, 2)
 	private final long[] moveTime = new long[3];
+	// 보스별(종류 1, 2) 시각: 체력이 줄어든 때, 점프를 시작한 때, 착지한 때
+	private final long[] bossHitTime = new long[3];
+	private final long[] bossJumpStart = new long[3];
+	private final long[] bossLandStart = new long[3];
 	private static final int WALK_FRAME_MS = 120; // 걷기 프레임 한 장을 보여 주는 시간
 	private static final int MONSTER_FRAME_MS = 200; // 몬스터 걷기 프레임 한 장 시간
 	private static final int FLY_FRAME_MS = 100; // 브론토 버트(빠름)는 날갯짓이라 더 빨리 넘긴다
@@ -76,6 +91,8 @@ public class GamePanel extends JPanel {
 	// 레벨업 선택 창 (화면 스레드에서만 읽고 쓴다)
 	private String[] choices = null; // LEVELUP으로 받은 후보 3개. null이면 창이 닫혀 있음
 	private int levelUpLevel = 0; // 새 레벨
+	private int[] choiceLevels = null; // 후보별 지금 레벨 (LEVELUP 5~7번째 값. 없으면 null이고 표시 안 함)
+	private boolean chest = false; // 보스를 잡아 나온 보물상자면 true (창 제목만 다르다)
 	private int chosen = 0; // 내가 고른 번호 1~3 (0이면 아직 안 고름)
 	private int hover = 0; // 마우스가 올라가 있는 카드 번호 1~3
 
@@ -134,7 +151,8 @@ public class GamePanel extends JPanel {
 
 	// START를 받았을 때 GameClient가 부른다
 	// lobby: 시작 직전 마지막으로 받은 LOBBY. 플레이어 색은 이것으로 정한다 (게임 중에는 바뀌지 않음)
-	public void startGame(ServerConnection conn, int myId, int mapW, int mapH, LobbyState lobby) {
+	public void startGame(ServerConnection conn, int myId, int mapW, int mapH, int timeLimit, LobbyState lobby) {
+		this.timeLimit = timeLimit;
 		this.conn = conn;
 		this.myId = myId;
 		this.mapW = mapW;
@@ -144,6 +162,13 @@ public class GamePanel extends JPanel {
 			colorOf[id] = (e != null) ? e.color : (id == 2 ? Protocol.CHAR_2 : Protocol.CHAR_1);
 		}
 		state = null;
+		result = null; // 지난 게임의 결과 창·레벨업 창이 새 게임에 남지 않게
+		choices = null;
+		chosen = 0;
+		slashStart.clear();
+		java.util.Arrays.fill(bossHitTime, 0);
+		java.util.Arrays.fill(bossJumpStart, 0);
+		java.util.Arrays.fill(bossLandStart, 0);
 		up = down = left = right = false;
 		lastDx = lastDy = 0;
 		repaintTimer.start();
@@ -255,8 +280,11 @@ public class GamePanel extends JPanel {
 
 	// LEVELUP을 받았을 때 (화면 스레드에서 부른다). data 예: "4,W_BOOMERANG,U_SPEED,U_MAXHP"
 	// 서버는 게임을 멈추고 STATE를 보내지 않으므로, 마지막 화면 위에 창을 띄운다 (쓰러져 있어도 띄운다)
-	public void showLevelUp(int level, String[] candidates) {
+	// levels: 후보별 지금 레벨 (없으면 null), isChest: 보물상자면 true
+	public void showLevelUp(int level, String[] candidates, int[] levels, boolean isChest) {
 		levelUpLevel = level;
+		choiceLevels = levels;
+		chest = isChest;
 		choices = candidates;
 		chosen = 0;
 		hover = 0;
@@ -313,7 +341,7 @@ public class GamePanel extends JPanel {
 		g.fillRect(0, 0, getWidth(), getHeight());
 
 		g.setFont(UiFont.of(Font.BOLD, 34));
-		String title = "레벨 업!  Lv " + levelUpLevel;
+		String title = chest ? "보물상자!" : "레벨 업!  Lv " + levelUpLevel; // 보물상자는 레벨이 오르지 않는다
 		FontMetrics fm = g.getFontMetrics();
 		int ty = cardRect(0).y - 50;
 		g.setColor(new Color(60, 30, 80));
@@ -322,7 +350,9 @@ public class GamePanel extends JPanel {
 		g.drawString(title, (getWidth() - fm.stringWidth(title)) / 2, ty);
 		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
-		String sub = chosen == 0 ? "업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)" : "동료 선택 대기 중...";
+		String sub = chosen != 0 ? "동료 선택 대기 중..."
+				: chest ? "보스를 쓰러뜨렸어요! 업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)"
+						: "업그레이드를 하나 고르세요 (클릭 또는 1·2·3 키)";
 		g.setColor(Color.WHITE);
 		g.drawString(sub, (getWidth() - fm.stringWidth(sub)) / 2, ty + 28);
 
@@ -355,6 +385,11 @@ public class GamePanel extends JPanel {
 		String tag = (i + 1) + ".  " + (weapon ? "무기" : "강화");
 		g.setColor(Color.WHITE);
 		g.drawString(tag, r.x + 20, top + 23);
+		int[] lv = choiceLevels;
+		if (lv != null && i < lv.length) { // 지금 레벨 (고르기 전). 무기는 무기 레벨, 나머지는 고른 횟수 (game-design 5-1)
+			String lvText = "Lv " + lv[i];
+			g.drawString(lvText, r.x + r.width - 20 - fm.stringWidth(lvText), top + 23);
+		}
 
 		g.setColor(new Color(70, 50, 60));
 		g.setFont(UiFont.of(Font.BOLD, 24));
@@ -419,7 +454,34 @@ public class GamePanel extends JPanel {
 				}
 			}
 		}
+		if (old != null) {
+			trackBosses(old, s);
+		}
 		state = s;
+	}
+
+	// 보스는 피격 값이 없어서 직전 STATE보다 체력이 줄었으면 맞은 것으로 본다 (game-design 9-3)
+	// 점프·착지 상태로 바뀐 순간도 기록해 두고, 그 뒤 지난 시간으로 높이와 충격파 크기를 정한다
+	private void trackBosses(GameState old, GameState s) {
+		long now = System.currentTimeMillis();
+		for (BossInfo b : s.bosses) {
+			if (b.type < 1 || b.type >= bossHitTime.length) {
+				continue;
+			}
+			BossInfo before = old.findBoss(b.type);
+			if (before == null) {
+				continue;
+			}
+			if (b.hp < before.hp) {
+				bossHitTime[b.type] = now;
+			}
+			if (b.state == Protocol.BOSS_STATE_JUMP && before.state != Protocol.BOSS_STATE_JUMP) {
+				bossJumpStart[b.type] = now;
+			}
+			if (b.state == Protocol.BOSS_STATE_LAND && before.state != Protocol.BOSS_STATE_LAND) {
+				bossLandStart[b.type] = now;
+			}
+		}
 	}
 
 	// 지금 그릴 몬스터 그림: 몬스터는 늘 움직이므로 걷기 프레임이 있으면 계속 돌린다
@@ -523,7 +585,7 @@ public class GamePanel extends JPanel {
 		int camX = (me != null ? me.x : mapW / 2) - getWidth() / 2;
 		int camY = (me != null ? me.y : mapH / 2) - getHeight() / 2;
 
-		drawMap(g, camX, camY);
+		drawMap(g, camX, camY, nightLevel(s));
 
 		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
 		for (WeaponInfo w : s.weapons) {
@@ -535,8 +597,14 @@ public class GamePanel extends JPanel {
 			drawGem(g, gem[0] - camX, gem[1] - camY);
 		}
 		updateSlashTimes(s);
+		for (BossInfo b : s.bosses) { // 바닥에 그리는 것: 점프 도착 표시, 착지 충격파
+			drawBossGround(g, b, camX, camY);
+		}
 		for (int i = 0; i < s.monsters.size(); i++) {
 			drawMonster(g, s.monsters.get(i), i, camX, camY, s);
+		}
+		for (BossInfo b : s.bosses) {
+			drawBoss(g, b, camX, camY, s);
 		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
@@ -562,6 +630,7 @@ public class GamePanel extends JPanel {
 			g.setStroke(new BasicStroke(1));
 		}
 		drawHud(g, s, me);
+		drawBossBars(g, s);
 		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
 			g.setFont(UiFont.of(Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
@@ -656,6 +725,114 @@ public class GamePanel extends JPanel {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
 
+	// ----- 보스 -----
+
+	// 보스 아래 바닥에 그리는 것. 몬스터보다 먼저 그려서 몬스터·보스가 그 위에 보인다
+	private void drawBossGround(Graphics2D g, BossInfo b, int camX, int camY) {
+		long now = System.currentTimeMillis();
+		int range = Protocol.BOSS_SHOCK_RANGE;
+		Graphics2D g2 = (Graphics2D) g.create();
+		// 점프 중: 떨어질 곳에 충격파 범위를 미리 표시한다 (서버가 도착점을 보내 줄 때만)
+		if (b.state == Protocol.BOSS_STATE_JUMP && b.hasTarget) {
+			int tx = b.targetX - camX, ty = b.targetY - camY;
+			float pulse = (float) (0.5 + 0.5 * Math.sin(now / 90.0));
+			g2.setColor(new Color(255, 60, 40, (int) (40 + 40 * pulse)));
+			g2.fillOval(tx - range, ty - range, range * 2, range * 2);
+			g2.setColor(new Color(255, 60, 40, 200));
+			g2.setStroke(new BasicStroke(3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] { 12, 8 }, now / 40 % 20));
+			g2.drawOval(tx - range, ty - range, range * 2, range * 2);
+		}
+		// 막 착지: 보스 둘레에서 충격파 범위까지 원이 퍼지며 흐려진다 (범위 = 서버 판정과 같은 BOSS_SHOCK_RANGE)
+		if (b.type >= 1 && b.type < bossLandStart.length) {
+			long t = now - bossLandStart[b.type];
+			if (bossLandStart[b.type] > 0 && t < BOSS_SHOCK_MS) {
+				int r0 = Protocol.bossRadius(b.type);
+				float k = t / (float) BOSS_SHOCK_MS;
+				int rr = (int) (r0 + (range - r0) * Math.min(1f, k * 1.6f)); // 앞부분에서 빠르게 퍼진다
+				int sx = b.x - camX, sy = b.y - camY;
+				g2.setColor(new Color(255, 230, 160, (int) (110 * (1 - k))));
+				g2.fillOval(sx - rr, sy - rr, rr * 2, rr * 2);
+				g2.setColor(new Color(255, 170, 60, (int) (230 * (1 - k))));
+				g2.setStroke(new BasicStroke(5));
+				g2.drawOval(sx - rr, sy - rr, rr * 2, rr * 2);
+			}
+		}
+		g2.dispose();
+	}
+
+	private void drawBoss(Graphics2D g, BossInfo b, int camX, int camY, GameState s) {
+		int r = Protocol.bossRadius(b.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
+		int sx = b.x - camX;
+		int sy = b.y - camY;
+		long now = System.currentTimeMillis();
+		int lift = 0; // 점프 중이면 그림만 띄우고 그림자는 바닥(B의 x, y)에 둔다 (game-design 9-2)
+		if (b.state == Protocol.BOSS_STATE_JUMP && b.type >= 1 && b.type < bossJumpStart.length) {
+			double k = Math.min(1.0, (now - bossJumpStart[b.type]) / (double) BOSS_JUMP_MS);
+			lift = (int) (Math.sin(Math.PI * k) * BOSS_JUMP_HEIGHT);
+		}
+		if (offScreen(sx, sy - lift, r + 20)) {
+			return;
+		}
+		// 그림자: 가로 = 지름 × 0.8, 세로 = 지름 × 0.25, 그림 아래쪽 끝 (뛰어오를수록 작아진다)
+		double shrink = 1.0 - 0.4 * lift / (double) BOSS_JUMP_HEIGHT;
+		int shW = (int) (r * 2 * 0.8 * shrink), shH = (int) (r * 2 * 0.25 * shrink);
+		g.setColor(new Color(0, 0, 0, 90));
+		g.fillOval(sx - shW / 2, sy + r - shH / 2 - 2, shW, shH);
+
+		boolean flash = b.type >= 1 && b.type < bossHitTime.length && now - bossHitTime[b.type] < BOSS_FLASH_MS;
+		int dy = sy - lift;
+		if (b.state == Protocol.BOSS_STATE_DASH) { // 대시 중: 붉은 기운
+			g.setColor(new Color(255, 60, 60, 90));
+			g.fillOval(sx - r - 8, dy - r - 8, (r + 8) * 2, (r + 8) * 2);
+		}
+		BufferedImage[] walk = Assets.bossWalk(b.type);
+		if (walk != null) {
+			BufferedImage img = walk[(int) ((now / BOSS_FRAME_MS) % walk.length)];
+			if (flash) {
+				img = Assets.white(img);
+			}
+			if (facesLeft(b.x, b.y, s)) {
+				g.drawImage(img, sx + r, dy - r, -r * 2, r * 2, null);
+			} else {
+				g.drawImage(img, sx - r, dy - r, r * 2, r * 2, null);
+			}
+		} else {
+			Color c = BOSS_COLORS[(b.type == Protocol.BOSS_JUMPER) ? 1 : 0];
+			g.setColor(flash ? Color.WHITE : c);
+			g.fillOval(sx - r, dy - r, r * 2, r * 2);
+			g.setColor(c.darker().darker());
+			g.setStroke(new BasicStroke(3));
+			g.drawOval(sx - r, dy - r, r * 2, r * 2);
+			g.setStroke(new BasicStroke(1));
+			// 바라보는 쪽에 눈 두 개 (방향을 알 수 있게)
+			int ex = facesLeft(b.x, b.y, s) ? -r / 3 : r / 3;
+			g.setColor(new Color(255, 230, 90));
+			g.fillOval(sx + ex - r / 4 - 3, dy - r / 4, r / 5, r / 3);
+			g.fillOval(sx + ex + r / 4 - 3, dy - r / 4, r / 5, r / 3);
+		}
+		// 머리 위 체력 바
+		int bw = r * 2 + 16;
+		drawBar(g, sx - bw / 2, dy - r - 12, bw, 6, b.hp, b.maxHp, new Color(190, 60, 220));
+	}
+
+	// 화면 위쪽 가운데 큰 체력 바 (보스가 화면 밖에 있어도 남은 체력을 알 수 있게)
+	private void drawBossBars(Graphics2D g, GameState s) {
+		int w = Math.min(420, getWidth() - 160);
+		int y = 52;
+		for (BossInfo b : s.bosses) {
+			int x = (getWidth() - w) / 2;
+			g.setFont(UiFont.of(Font.BOLD, 13));
+			FontMetrics fm = g.getFontMetrics();
+			String name = Codes.bossName(b.type);
+			g.setColor(new Color(0, 0, 0, 140));
+			g.fillRoundRect(x - 6, y - 2, w + 12, 30, 10, 10);
+			g.setColor(Color.WHITE);
+			g.drawString(name, x + (w - fm.stringWidth(name)) / 2, y + 12);
+			drawBar(g, x, y + 16, w, 8, b.hp, b.maxHp, new Color(190, 60, 220));
+			y += 36;
+		}
+	}
+
 	// index: STATE 안에서 몇 번째 몬스터인지 (걷기 프레임을 몬스터마다 조금씩 어긋나게 돌리는 데 쓴다)
 	private void drawMonster(Graphics2D g, MonsterInfo m, int index, int camX, int camY, GameState s) {
 		int r = Protocol.monsterRadius(m.type); // 그림 원본 크기가 아니라 서버 판정 크기로 그린다
@@ -689,19 +866,24 @@ public class GamePanel extends JPanel {
 
 	// 이 몬스터에서 가장 가까운 살아 있는 플레이어가 왼쪽에 있으면 true (그림은 오른쪽을 봄)
 	private static boolean facesLeft(MonsterInfo m, GameState s) {
+		return facesLeft(m.x, m.y, s);
+	}
+
+	// (x, y)에서 가장 가까운 살아 있는 플레이어가 왼쪽에 있으면 true (보스도 같이 쓴다)
+	private static boolean facesLeft(int x, int y, GameState s) {
 		PlayerInfo near = null;
 		long best = Long.MAX_VALUE;
 		for (PlayerInfo p : s.players) {
 			if (p.down) {
 				continue;
 			}
-			long dx = p.x - m.x, dy = p.y - m.y;
+			long dx = p.x - x, dy = p.y - y;
 			if (dx * dx + dy * dy < best) {
 				best = dx * dx + dy * dy;
 				near = p;
 			}
 		}
-		return near != null && near.x < m.x;
+		return near != null && near.x < x;
 	}
 
 	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY, GameState s) {
@@ -749,8 +931,20 @@ public class GamePanel extends JPanel {
 	}
 
 	// 맵 바닥과 경계
-	private void drawMap(Graphics2D g, int camX, int camY) {
+	// 밤이 된 정도 0~1: 경과 5:00까지 0, 5:30부터 1. 남은 시간(T 항목)으로 정해서 프로토콜을 바꿀 필요가 없다
+	private float nightLevel(GameState s) {
+		int elapsed = timeLimit - s.remainSec;
+		return Math.max(0f, Math.min(1f, (elapsed - NIGHT_START_SEC) / (float) NIGHT_FADE_SEC));
+	}
+
+	// night: 밤 바닥을 낮 바닥 위에 얼마나 진하게 겹칠지 (0이면 낮만, 1이면 밤만)
+	private void drawMap(Graphics2D g, int camX, int camY, float night) {
 		BufferedImage tile = Assets.background();
+		BufferedImage nightTile = Assets.backgroundNight();
+		if (night >= 1f && nightTile != null) {
+			tile = nightTile; // 완전히 밤이면 밤 바닥만 그린다
+			night = 0f;
+		}
 		int step = (tile != null) ? BG_TILE : TILE;
 		// 화면에 보이는 타일 범위만 그린다
 		int startX = Math.max(0, (camX / step) * step);
@@ -763,6 +957,12 @@ public class GamePanel extends JPanel {
 				int sy = y - camY;
 				if (tile != null) {
 					g.drawImage(tile, sx, sy, step, step, null);
+					if (night > 0f && nightTile != null) { // 바뀌는 30초 동안은 밤 바닥을 점점 진하게 겹친다
+						java.awt.Composite old = g.getComposite();
+						g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, night));
+						g.drawImage(nightTile, sx, sy, step, step, null);
+						g.setComposite(old);
+					}
 				} else {
 					// 그림이 없으면 체크무늬로 대신 그린다 (움직이는 게 잘 보이게)
 					boolean dark = ((x / TILE) + (y / TILE)) % 2 == 0;

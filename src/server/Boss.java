@@ -19,6 +19,9 @@ public class Boss extends Monster {
 	public static final int SHOCK_DAMAGE = 25; // 범위는 Protocol.BOSS_SHOCK_RANGE
 	public static final int LAND_SHOW_TICKS = 9; // 착지 상태(충격파)를 STATE로 보여 주는 틱 (0.3초)
 
+	// 아이스에 맞으면 얼지 않고 1초 동안 속도만 절반 (대시도 절반, 점프는 그대로)
+	public static final int SLOW_TICKS = 30;
+
 	private final int bossType; // Protocol.BOSS_DASHER 또는 BOSS_JUMPER
 	private final int maxHp;
 	private final double speed; // 평소 쫓아오는 속도
@@ -65,6 +68,22 @@ public class Boss extends Monster {
 		return isJumping() ? 0 : super.getDamage();
 	}
 
+	// 보스는 얼지 않는다 (freezeTimer는 느려진 남은 틱으로 쓴다)
+	@Override
+	public boolean isFrozen() {
+		return false;
+	}
+
+	@Override
+	public void freeze(int ticks) {
+		freezeTimer = Math.max(freezeTimer, SLOW_TICKS);
+	}
+
+	// 느려져 있으면 0.5, 아니면 1
+	private double slowRate() {
+		return freezeTimer > 0 ? 0.5 : 1.0;
+	}
+
 	// 이번 틱에 착지했는지 읽고 지운다 (착지 한 번에 충격파 한 번)
 	public boolean takeLanding() {
 		boolean b = landed;
@@ -89,8 +108,8 @@ public class Boss extends Monster {
 	// 보스 1: 쫓아오다가 대시. 대시 방향은 대시를 시작한 순간의 플레이어 쪽
 	private void moveDasher(double tx, double ty) {
 		if (actionTick >= 0) { // 대시 중
-			x += dirX * DASH_SPEED;
-			y += dirY * DASH_SPEED;
+			x += dirX * DASH_SPEED * slowRate();
+			y += dirY * DASH_SPEED * slowRate();
 			if (++actionTick >= DASH_TICKS) {
 				actionTick = -1;
 				waitTimer = DASH_INTERVAL_TICKS;
@@ -105,7 +124,7 @@ public class Boss extends Monster {
 			actionTick = 0; // 다음 틱부터 대시
 			return;
 		}
-		moveStraight(tx, ty, speed);
+		moveStraight(tx, ty, speed * slowRate());
 	}
 
 	// 보스 2: 쫓아오다가 플레이어가 있던 곳으로 점프. 점프하는 동안 시작점에서 도착점으로 곧게 옮겨 간다
@@ -134,7 +153,7 @@ public class Boss extends Monster {
 			actionTick = 0;
 			return;
 		}
-		moveStraight(tx, ty, speed);
+		moveStraight(tx, ty, speed * slowRate());
 	}
 
 	private int state() {

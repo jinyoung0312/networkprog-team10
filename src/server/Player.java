@@ -31,9 +31,9 @@ public class Player {
 	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
 	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
 	public static final double REVIVE_PER_UPGRADE = 0.25; // U_REVIVE: 동료를 부활시키는 시간 -25% (처음 시간 기준으로 횟수만큼 뺀다)
-	// 후보로 나올 수 있는 무기 업그레이드 (무기 4종 모두)
+	// 후보로 나올 수 있는 무기 업그레이드 (무기 6종 모두. 5·6은 P3 파이어·아이스)
 	private static final String[] WEAPON_CODES = { Protocol.W_SHOT, Protocol.W_BOOMERANG, Protocol.W_AREA,
-			Protocol.W_SLASH };
+			Protocol.W_SLASH, Protocol.W_FLAME, Protocol.W_FREEZE };
 	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
 	private static final String[] STAT_CODES = { Protocol.U_MAXHP, Protocol.U_SPEED, Protocol.U_POWER, Protocol.U_HASTE,
 			Protocol.U_MAGNET, Protocol.U_REVIVE };
@@ -51,6 +51,9 @@ public class Player {
 	private int hurtTimer = 0; // 다시 맞을 수 있을 때까지 남은 틱
 	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
 	private final HashMap<String, Integer> upgradeCount = new HashMap<>(); // 업그레이드 코드별로 고른 횟수
+	// 결과 화면 통계 (P3): 이 플레이어의 무기로 처치한 수와 몬스터에게 실제로 깎은 체력의 합
+	private int kills = 0;
+	private long damageDealt = 0;
 
 	public Player(int id, double x, double y, int startWeapon) {
 		this.id = id;
@@ -82,6 +85,22 @@ public class Player {
 	// 보는 방향 (Protocol.DIR_LEFT / DIR_RIGHT). 소드가 근처에 몬스터가 없을 때 이쪽으로 벤다
 	public String getDir() {
 		return dir;
+	}
+
+	// 무기로 몬스터를 때렸을 때 게임 루프가 부른다. dealt: 실제로 깎은 체력, killed: 이 피해로 처치했으면 true
+	public void addStats(int dealt, boolean killed) {
+		damageDealt += dealt;
+		if (killed) {
+			kills++;
+		}
+	}
+
+	public int getKills() {
+		return kills;
+	}
+
+	public long getDamageDealt() {
+		return damageDealt;
 	}
 
 	// 업그레이드 코드를 고른 횟수
@@ -133,7 +152,9 @@ public class Player {
 		case Protocol.W_SHOT:
 		case Protocol.W_BOOMERANG:
 		case Protocol.W_AREA:
-		case Protocol.W_SLASH: {
+		case Protocol.W_SLASH:
+		case Protocol.W_FLAME:
+		case Protocol.W_FREEZE: {
 			int type = Weapon.typeOf(code);
 			Weapon w = findWeapon(type);
 			if (w == null) {

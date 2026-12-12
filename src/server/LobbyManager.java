@@ -12,8 +12,9 @@ import server.GameServer.UserService;
 // 닉네임은 UserService(setUserName)에, 색·시작 무기·준비 여부는 여기(Slot)에 보관한다
 //
 // 여러 UserService 스레드가 동시에 부르므로 로비 정보는 synchronized 안에서만 읽고 바꾼다.
-// 단, 메시지를 보내는 일(WriteOne, WriteAll)은 잠금 밖에서 한다.
-// 잠금을 쥔 채 보내다가 송신 오류로 퇴장 처리(onLeave)가 다른 스레드에서 겹치면 서로 기다리며 멈출 수 있기 때문이다.
+// LOBBY 등 메시지도 잠금 안에서 보낸다. 그래야 두 사람이 거의 동시에 바꿔도 바뀐 순서대로 LOBBY가 나간다.
+// (예전에는 보내다 막히면 서로 기다릴 수 있어 잠금 밖에서 보냈지만, PR #18부터 WriteOne은 송신 대기열에 넣기만 하고
+//  바로 돌아오므로 그 걱정이 없다.) startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다.
 public class LobbyManager {
 
 	// 고를 수 있는 색(캐릭터 코드)과 시작 무기
@@ -60,9 +61,11 @@ public class LobbyManager {
 			slots.add(s);
 			lobbyMsg = makeLobby();
 			System.out.println("참가 승인: 플레이어 " + id + " (" + s.color + "). 현재 참가자 수 " + slots.size());
+			// 보내기도 잠금 안에서 한다. WriteOne은 송신 대기열에 넣고 바로 돌아오므로(PR #18) 잠금을 오래 쥐지 않고,
+			// 두 사람이 거의 동시에 바꿔도 LOBBY가 바뀐 순서대로 나간다
+			user.WriteOne(Protocol.JOIN_OK + Protocol.SEP_TYPE + id);
+			server.WriteAll(lobbyMsg);
 		}
-		user.WriteOne(Protocol.JOIN_OK + Protocol.SEP_TYPE + id);
-		server.WriteAll(lobbyMsg);
 	}
 
 	// READY를 받았을 때. data 예: "진영,C1,2,1" (닉네임,색,무기,준비)
@@ -79,6 +82,12 @@ public class LobbyManager {
 				return;
 			}
 			String[] v = data.split(Protocol.SEP_VALUE, -1); // -1: 닉네임이 빈 값이어도 칸을 유지
+			if (v.length > 4) {
+				// 칸이 많으면 닉네임에 쉼표가 들어간 것이다 (나머지 값에는 쉼표가 없다). 조용히 무시하지 않고 알려 준다
+				System.out.println("READY 거절 (" + Protocol.FAIL_BAD_NAME + ", 닉네임에 쉼표): " + data);
+				user.WriteOne(Protocol.READY_FAIL + Protocol.SEP_TYPE + Protocol.FAIL_BAD_NAME);
+				return;
+			}
 			if (v.length != 4) {
 				System.out.println("잘못된 READY 무시: " + data);
 				return;
@@ -117,15 +126,17 @@ public class LobbyManager {
 				me.ready = ready;
 				lobbyMsg = makeLobby();
 				allReady = slots.size() == 2 && slots.get(0).ready && slots.get(1).ready;
+				server.WriteAll(lobbyMsg); // 잠금 안에서 보낸다 (onJoin 주석 참고)
+			} else {
+				System.out.println("READY 거절 (" + fail + "): 플레이어 " + user.getPlayerId() + " " + data);
+				user.WriteOne(Protocol.READY_FAIL + Protocol.SEP_TYPE + fail);
 			}
 		}
 
 		if (fail != null) {
-			System.out.println("READY 거절 (" + fail + "): 플레이어 " + user.getPlayerId() + " " + data);
-			user.WriteOne(Protocol.READY_FAIL + Protocol.SEP_TYPE + fail);
 			return;
 		}
-		server.WriteAll(lobbyMsg);
+		// startGame()은 잠금 밖에서 부른다 (게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡는다)
 		if (allReady) {
 			// startGame() 안에서 게임 쪽이 getColor/getWeapon으로 색과 시작 무기를 읽는다
 			// 이미 게임 중이면 startGame()이 알아서 무시한다
@@ -150,12 +161,12 @@ public class LobbyManager {
 			}
 			lobbyMsg = makeLobby();
 			System.out.println("참가자 퇴장: 플레이어 " + user.getPlayerId() + ". 현재 참가자 수 " + slots.size());
+			// PARTNER_LEFT → LOBBY 순서로 보낸다 (클라이언트는 안내를 띄우고 로비로 돌아간 뒤 새 로비 정보를 그린다)
+			for (UserService u : remaining) {
+				u.WriteOne(Protocol.PARTNER_LEFT + Protocol.SEP_TYPE);
+			}
+			server.WriteAll(lobbyMsg); // 나간 사람은 이미 목록에서 빠져 있어서 남은 사람에게만 간다
 		}
-		// PARTNER_LEFT → LOBBY 순서로 보낸다 (클라이언트는 안내를 띄우고 로비로 돌아간 뒤 새 로비 정보를 그린다)
-		for (UserService u : remaining) {
-			u.WriteOne(Protocol.PARTNER_LEFT + Protocol.SEP_TYPE);
-		}
-		server.WriteAll(lobbyMsg); // 나간 사람은 이미 목록에서 빠져 있어서 남은 사람에게만 간다
 	}
 
 	// 게임 쪽이 startGame() 안에서 부른다: 그 플레이어의 색(C1~)
@@ -180,8 +191,8 @@ public class LobbyManager {
 			}
 			lobbyMsg = makeLobby();
 			System.out.println("게임 종료: 로비로 돌아감. 참가자 수 " + slots.size());
+			server.WriteAll(lobbyMsg); // 잠금 안에서 보낸다 (onJoin 주석 참고)
 		}
-		server.WriteAll(lobbyMsg); // 보내는 일은 잠금 밖에서 (onReady와 같은 이유)
 	}
 
 	// ----- 아래는 synchronized 안에서만 부른다 -----

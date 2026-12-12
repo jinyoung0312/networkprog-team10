@@ -6,7 +6,7 @@ import common.Protocol;
 
 // 무기의 성능(공격 간격, 피해, 크기 등)과 다음 공격까지 남은 시간을 담는다
 // 레벨업으로 무기 레벨이, 업그레이드(U_POWER, U_HASTE)로 피해·공격 간격이 바뀐다. 게임 루프 스레드에서만 쓴다
-// 수치는 docs/game-design.md 4-1(기본), 4-3(레벨별 강화)
+// 수치는 docs/game-design.md 4-1(기본), 4-2(파이어·아이스 동작), 4-3(레벨별 강화)
 public class Weapon {
 
 	public static final int MAX_LEVEL = 5; // 무기 최대 레벨
@@ -38,6 +38,16 @@ public class Weapon {
 	public static final int SLASH_FIND_RANGE = 160; // 이 안의 가장 가까운 몬스터 쪽으로 벤다
 	private boolean fullCircle = false; // true면 뒤쪽 반원도 함께 벤다 (Lv5)
 
+	// 파이어·아이스가 쓰는 값 (앞쪽 부채꼴. 방향은 소드와 같은 규칙, 거리는 radius)
+	public static final int FLAME_TICKS = 15; // 파이어: 한 번에 0.5초 동안 뿜는다
+	public static final int FLAME_HIT_EVERY = 3; // 파이어: 뿜는 동안 3틱마다 피해
+	public static final int BURN_TICKS = 60; // 화상: 2초 동안
+	public static final int BURN_EVERY = 15; // 화상: 0.5초마다 피해
+	public static final int FREEZE_SHOW_TICKS = 9; // 아이스: 입김을 0.3초 동안 보여 준다 (피해·얼림은 시작할 때 한 번)
+	private int fanHalf; // 부채꼴 반각(도). 뿜는 방향의 좌우 이만큼
+	private int burnDamage; // 파이어: 화상 피해 (0.5초마다)
+	private int freezeTicks; // 아이스: 얼리는 시간(틱)
+
 	public Weapon(int type) {
 		this.type = type;
 		switch (type) {
@@ -57,6 +67,20 @@ public class Weapon {
 			baseInterval = 36; // 1.2초마다
 			baseDamage = 10;
 			radius = 80; // 커비 중심에서 80px 안
+			break;
+		case Protocol.WEAPON_FLAME:
+			baseInterval = 60; // 뿜기 시작한 때부터 2초마다
+			baseDamage = 2; // 3틱마다 (한 번 뿜을 때 5번)
+			radius = 120; // 불이 닿는 거리
+			fanHalf = 30; // 부채꼴 60°
+			burnDamage = 1;
+			break;
+		case Protocol.WEAPON_FREEZE:
+			baseInterval = 90; // 3초마다
+			baseDamage = 3;
+			radius = 100; // 입김이 닿는 거리
+			fanHalf = 45; // 부채꼴 90°
+			freezeTicks = 45; // 1.5초
 			break;
 		default: // 별 탄환
 			baseInterval = 20; // 약 0.67초마다
@@ -94,6 +118,12 @@ public class Weapon {
 			return;
 		case Protocol.WEAPON_SLASH:
 			levelUpSlash();
+			return;
+		case Protocol.WEAPON_FLAME:
+			levelUpFlame();
+			return;
+		case Protocol.WEAPON_FREEZE:
+			levelUpFreeze();
 			return;
 		}
 		switch (level) { // 별 탄환
@@ -166,6 +196,43 @@ public class Weapon {
 		}
 	}
 
+	// 파이어 레벨별 강화
+	private void levelUpFlame() {
+		switch (level) {
+		case 2:
+			baseDamage += 1;
+			break;
+		case 3:
+			radius += 30; // 거리 120 → 150
+			break;
+		case 4:
+			fanHalf += 10; // 부채꼴 60° → 80°
+			break;
+		case 5:
+			baseInterval = (int) Math.round(baseInterval * 0.75); // 공격 간격 -25% (60 → 45틱)
+			burnDamage += 1;
+			break;
+		}
+	}
+
+	// 아이스 레벨별 강화
+	private void levelUpFreeze() {
+		switch (level) {
+		case 2:
+			freezeTicks += 15; // 얼리는 시간 +0.5초
+			break;
+		case 3:
+			radius += 30; // 거리 100 → 130
+			break;
+		case 4:
+			fanHalf += 15; // 부채꼴 90° → 120°
+			break;
+		case 5:
+			baseInterval = (int) Math.round(baseInterval * 0.7); // 공격 간격 -30% (90 → 63틱)
+			break;
+		}
+	}
+
 	// 플레이어의 업그레이드 횟수를 무기에 반영한다 (업그레이드를 고르거나 무기를 새로 얻었을 때)
 	public void setBonus(int powerCount, int hasteCount) {
 		this.powerCount = powerCount;
@@ -178,8 +245,22 @@ public class Weapon {
 	}
 
 	// 업그레이드 보너스를 넣은 공격 간격(틱). 1틱보다 짧아지지 않는다
+	// 파이어는 앞의 불이 끝나기 전에 다시 뿜지 않도록 뿜는 시간보다 짧아지지 않는다
 	public int getInterval() {
-		return Math.max(1, (int) Math.round(baseInterval * (1 - HASTE_PER_UPGRADE * hasteCount)));
+		int t = (int) Math.round(baseInterval * (1 - HASTE_PER_UPGRADE * hasteCount));
+		return Math.max(type == Protocol.WEAPON_FLAME ? FLAME_TICKS : 1, t);
+	}
+
+	public int getFanHalf() {
+		return fanHalf;
+	}
+
+	public int getBurnDamage() {
+		return burnDamage;
+	}
+
+	public int getFreezeTicks() {
+		return freezeTicks;
 	}
 
 	public int getShots() {
@@ -187,7 +268,7 @@ public class Weapon {
 	}
 
 	// 별 탄환·커터: 사거리(px). 이 안에 몬스터가 있을 때만 쏜다(던진다)
-	// 소드: 방향을 찾는 거리(px). 이 안에 몬스터가 없어도 바라보는 쪽으로 벤다
+	// 소드·파이어·아이스: 방향을 찾는 거리(px). 이 안에 몬스터가 없어도 바라보는 쪽으로 벤다(뿜는다)
 	// 스파크: 원의 반지름
 	public double getRange() {
 		switch (type) {
@@ -196,6 +277,8 @@ public class Weapon {
 		case Protocol.WEAPON_AREA:
 			return radius;
 		case Protocol.WEAPON_SLASH:
+		case Protocol.WEAPON_FLAME:
+		case Protocol.WEAPON_FREEZE:
 			return SLASH_FIND_RANGE;
 		default:
 			return speed * lifeTicks;
@@ -210,7 +293,7 @@ public class Weapon {
 		return fullCircle;
 	}
 
-	// 소드·스파크가 공격할 때 부른다. 다음 공격까지 기다리게 한다 (피해 판정은 게임 루프가 한다)
+	// 소드·스파크·파이어·아이스가 공격할 때 부른다. 다음 공격까지 기다리게 한다 (피해 판정은 게임 루프가 한다)
 	public void startCooldown() {
 		timer = getInterval();
 	}
@@ -277,6 +360,10 @@ public class Weapon {
 			return Protocol.WEAPON_AREA;
 		case Protocol.W_SLASH:
 			return Protocol.WEAPON_SLASH;
+		case Protocol.W_FLAME:
+			return Protocol.WEAPON_FLAME;
+		case Protocol.W_FREEZE:
+			return Protocol.WEAPON_FREEZE;
 		default:
 			return 0;
 		}

@@ -46,6 +46,7 @@ public class GameLoop extends Thread {
 	private final ArrayList<Projectile> projectiles = new ArrayList<>(); // 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Boomerang> boomerangs = new ArrayList<>(); // 날아가는 커터 부메랑 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Slash> slashes = new ArrayList<>(); // 화면에 보여 줄 소드 베기 효과 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Breath> breaths = new ArrayList<>(); // 뿜고 있는 파이어 불·아이스 입김 (게임 루프 스레드에서만 쓴다)
 	private final ArrayList<Gem> gems = new ArrayList<>(); // 바닥에 떨어진 경험치 보석 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
 	private int spawnTimer = 0; // 다음 생성까지 남은 틱
@@ -239,7 +240,22 @@ public class GameLoop extends Thread {
 		}
 		long elapsedMs = TIME_LIMIT_SEC * 1000L - Math.max(remainMs, 0);
 		int survived = (int) Math.min(TIME_LIMIT_SEC, elapsedMs / 1000); // 생존 시간(초)
-		server.endGame(result, survived, kills, level);
+		server.endGame(result, survived, kills, level, playerStats());
+	}
+
+	// 결과 화면 통계: ID,처치수,피해량,ID,처치수,피해량 (ID 순서. GAMEOVER 끝에 붙는다)
+	private String playerStats() {
+		String v = Protocol.SEP_VALUE;
+		Player[] sorted = players.clone();
+		java.util.Arrays.sort(sorted, (a, b) -> Integer.compare(a.getId(), b.getId()));
+		StringBuilder sb = new StringBuilder();
+		for (Player p : sorted) {
+			if (sb.length() > 0) {
+				sb.append(v);
+			}
+			sb.append(p.getId()).append(v).append(p.getKills()).append(v).append(p.getDamageDealt());
+		}
+		return sb.toString();
 	}
 
 	// 한 틱 갱신
@@ -252,9 +268,11 @@ public class GameLoop extends Thread {
 		spawnMonsters();
 		spawnBosses();
 		moveMonsters();
+		burnMonsters();
 		checkMonsterContacts();
 		updateRevives();
 		tickSlashes();
+		tickBreaths();
 		fireWeapons();
 		moveProjectiles();
 		checkProjectileHits();
@@ -266,6 +284,33 @@ public class GameLoop extends Thread {
 	// 다 보여 준 베기 효과를 뺀다
 	private void tickSlashes() {
 		slashes.removeIf(Slash::tick);
+	}
+
+	// 뿜고 있는 불·입김을 한 틱 진행한다. 다 뿜었거나 뿜은 플레이어가 쓰러졌으면 뺀다
+	// 파이어는 피해를 줄 차례(3틱마다)면 부채꼴 안의 몬스터에게 피해를 준다
+	private void tickBreaths() {
+		Iterator<Breath> it = breaths.iterator();
+		while (it.hasNext()) {
+			Breath b = it.next();
+			if (!b.getOwner().isAlive() || b.tick()) {
+				it.remove();
+			} else if (b.isHitTick()) {
+				hitBreath(b);
+			}
+		}
+	}
+
+	// 화상 입은 몬스터에게 화상 피해 (0.5초마다). 얼어 있어도 받는다
+	private void burnMonsters() {
+		Iterator<Monster> it = monsters.iterator();
+		while (it.hasNext()) {
+			Monster m = it.next();
+			int dmg = m.takeBurnDamage();
+			if (dmg > 0 && hit(m, dmg, m.getBurnOwner())) {
+				it.remove();
+				onMonsterKilled(m);
+			}
+		}
 	}
 
 	// 몬스터를 처치했을 때. 처치 수를 올리고 죽은 자리에 보석을 떨어뜨린다 (monsters에서 빼는 일은 부른 쪽이 한다)
@@ -391,6 +436,18 @@ public class GameLoop extends Thread {
 		return level * EXP_PER_LEVEL;
 	}
 
+	// 무기로 몬스터에게 피해를 준다. 처치하면 true (목록에서 빼고 onMonsterKilled를 부르는 일은 부른 쪽이 한다)
+	// 결과 화면 통계: 피해를 준 플레이어(by)에게 실제로 깎은 체력만큼 피해량을, 처치했으면 처치 수를 더한다
+	// (남은 체력보다 큰 피해는 남은 체력까지만 센다. by가 null이면 세지 않는다)
+	private boolean hit(Monster m, int dmg, Player by) {
+		int dealt = Math.min(dmg, Math.max(m.getHp(), 0));
+		boolean dead = m.takeDamage(dmg);
+		if (by != null) {
+			by.addStats(dealt, dead);
+		}
+		return dead;
+	}
+
 	// 두 원(중심, 반지름)이 겹치는지. 충돌 판정은 모두 이것으로 한다
 	private static boolean touching(double x1, double y1, int r1, double x2, double y2, int r2) {
 		double dx = x1 - x2, dy = y1 - y2;
@@ -449,7 +506,7 @@ public class GameLoop extends Thread {
 				if (!pr.canHit(m) || !touching(pr.getX(), pr.getY(), pr.getRadius(), m.getX(), m.getY(), m.getRadius())) {
 					continue;
 				}
-				if (m.takeDamage(pr.getDamage())) {
+				if (hit(m, pr.getDamage(), findPlayer(pr.getOwnerId()))) {
 					mit.remove();
 					onMonsterKilled(m);
 				}
@@ -463,7 +520,7 @@ public class GameLoop extends Thread {
 
 	// 살아 있는 플레이어의 무기가 준비되면 공격한다
 	// 별 탄환: 사거리 안의 가까운 몬스터부터 발 수만큼 한 발씩 쏜다. 커터: 같은 방식으로 부메랑을 던진다
-	// 스파크: spark(), 소드: slash()
+	// 스파크: spark(), 소드: slash(), 파이어·아이스: breathe()
 	private void fireWeapons() {
 		for (Player p : players) {
 			for (Weapon w : p.getWeapons()) {
@@ -477,6 +534,10 @@ public class GameLoop extends Thread {
 					break;
 				case Protocol.WEAPON_AREA:
 					spark(p, w);
+					break;
+				case Protocol.WEAPON_FLAME:
+				case Protocol.WEAPON_FREEZE:
+					breathe(p, w);
 					break;
 				case Protocol.WEAPON_BOOMERANG:
 					// 목표가 없으면 던지지 않고 준비 상태로 기다린다
@@ -502,7 +563,7 @@ public class GameLoop extends Thread {
 		Iterator<Monster> it = monsters.iterator();
 		while (it.hasNext()) {
 			Monster m = it.next();
-			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && m.takeDamage(damage)) {
+			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && hit(m, damage, p)) {
 				it.remove();
 				onMonsterKilled(m);
 			}
@@ -524,7 +585,7 @@ public class GameLoop extends Thread {
 					continue;
 				}
 				b.onHit(m);
-				if (m.takeDamage(b.getDamage())) {
+				if (hit(m, b.getDamage(), b.getOwner())) {
 					it.remove();
 					onMonsterKilled(m);
 				}
@@ -537,18 +598,8 @@ public class GameLoop extends Thread {
 	// 범위 원에 닿으면서 벤 방향의 좌우 90° 안(앞쪽 반원)에 중심이 있는 몬스터 모두에게 한 번 피해. Lv5는 한 바퀴 전체
 	private void slash(Player p, Weapon w) {
 		double px = p.getX(), py = p.getY();
-		double dirX, dirY; // 벤 방향
-		ArrayList<Monster> near = nearestMonsters(px, py, w.getRange(), 1);
-		if (!near.isEmpty()) {
-			dirX = near.get(0).getX() - px;
-			dirY = near.get(0).getY() - py;
-		} else {
-			dirX = p.getDir().equals(Protocol.DIR_LEFT) ? -1 : 1;
-			dirY = 0;
-		}
-		if (dirX == 0 && dirY == 0) { // 몬스터가 바로 위에 있으면 오른쪽으로
-			dirX = 1;
-		}
+		double[] dir = aim(p, w);
+		double dirX = dir[0], dirY = dir[1]; // 벤 방향
 		w.startCooldown();
 		int r = w.getRadius();
 		boolean full = w.isFullCircle();
@@ -564,15 +615,66 @@ public class GameLoop extends Thread {
 			if (!full && front < 0) {
 				continue;
 			}
-			if (m.takeDamage(damage)) {
+			if (hit(m, damage, p)) {
 				it.remove();
 				onMonsterKilled(m);
 			}
 		}
-		// 각도: 화면 좌표(y가 아래로 커짐) 그대로 atan2를 쓰면 0 = 오른쪽, 90 = 아래쪽 (시계 방향)
+		slashes.add(new Slash(p, r, angleOf(dirX, dirY), full));
+	}
+
+	// 소드·파이어·아이스의 방향: 방향을 찾는 거리 안의 가장 가까운 몬스터 쪽, 없으면 보는 쪽 (단위 벡터 {x, y})
+	private double[] aim(Player p, Weapon w) {
+		double dirX, dirY;
+		ArrayList<Monster> near = nearestMonsters(p.getX(), p.getY(), w.getRange(), 1);
+		if (!near.isEmpty()) {
+			dirX = near.get(0).getX() - p.getX();
+			dirY = near.get(0).getY() - p.getY();
+		} else {
+			dirX = p.getDir().equals(Protocol.DIR_LEFT) ? -1 : 1;
+			dirY = 0;
+		}
+		double len = Math.sqrt(dirX * dirX + dirY * dirY);
+		if (len < 1e-9) { // 몬스터가 바로 위에 있으면 오른쪽으로
+			return new double[] { 1, 0 };
+		}
+		return new double[] { dirX / len, dirY / len };
+	}
+
+	// 방향 → STATE의 각도. 화면 좌표(y가 아래로 커짐) 그대로 atan2를 쓰면 0 = 오른쪽, 90 = 아래쪽 (시계 방향). 0~359
+	private static int angleOf(double dirX, double dirY) {
 		int angle = (int) Math.round(Math.toDegrees(Math.atan2(dirY, dirX)));
-		angle = ((angle % 360) + 360) % 360; // 0~359
-		slashes.add(new Slash(p, r, angle, full));
+		return ((angle % 360) + 360) % 360;
+	}
+
+	// 파이어·아이스: 앞쪽 부채꼴로 뿜기 시작한다 (docs/game-design.md 4-2). 몬스터가 없어도 뿜는다
+	// 시작한 틱에 바로 한 번 피해를 준다. 파이어는 그 뒤 tickBreaths가 3틱마다 이어서 준다
+	private void breathe(Player p, Weapon w) {
+		w.startCooldown();
+		double[] dir = aim(p, w);
+		Breath b = new Breath(p, w, dir[0], dir[1], angleOf(dir[0], dir[1]));
+		breaths.add(b);
+		hitBreath(b);
+	}
+
+	// 부채꼴 안의 몬스터 모두에게 피해. 파이어는 화상, 아이스는 얼림(보스는 느려짐)도 함께
+	private void hitBreath(Breath b) {
+		Iterator<Monster> it = monsters.iterator();
+		while (it.hasNext()) {
+			Monster m = it.next();
+			if (!b.covers(m)) {
+				continue;
+			}
+			if (b.isFlame()) {
+				m.burn(b.getBurnDamage(), b.getOwner());
+			} else {
+				m.freeze(b.getFreezeTicks());
+			}
+			if (hit(m, b.getDamage(), b.getOwner())) {
+				it.remove();
+				onMonsterKilled(m);
+			}
+		}
 	}
 
 	// (x, y)에서 range 안에 있는 몬스터를 가까운 순서로 최대 count마리. 없으면 빈 목록
@@ -707,12 +809,13 @@ public class GameLoop extends Thread {
 		return alive.isEmpty() ? null : alive.get(random.nextInt(alive.size()));
 	}
 
-	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시 시간도 여기서 줄인다). 보스 2의 착지 충격파도 여기서
+	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시·얼음 시간도 여기서 줄인다). 보스 2의 착지 충격파도 여기서
+	// 얼어 있는 몬스터는 움직이지 않는다
 	private void moveMonsters() {
 		for (Monster m : monsters) {
 			m.tick();
 			Player target = nearestAlivePlayer(m.getX(), m.getY());
-			if (target != null) {
+			if (target != null && !m.isFrozen()) {
 				m.moveToward(target.getX(), target.getY());
 			}
 			if (m instanceof Boss && ((Boss) m).takeLanding()) {
@@ -760,6 +863,9 @@ public class GameLoop extends Thread {
 		}
 		for (Slash s : slashes) {
 			sb.append(Protocol.SEP_ITEM).append(s.toState());
+		}
+		for (Breath b : breaths) {
+			sb.append(Protocol.SEP_ITEM).append(b.toState());
 		}
 		// 스파크: 살아 있는 동안 매 틱 커비 위치에 원을 보낸다 (W,3,x,y,반지름,0)
 		for (Player p : players) {

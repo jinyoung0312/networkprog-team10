@@ -221,20 +221,28 @@ public class GameClient extends JFrame implements MessageListener {
 			String[] v = data.split(Protocol.SEP_VALUE);
 			int mapW = Integer.parseInt(v[0].trim());
 			int mapH = Integer.parseInt(v[1].trim());
+			int timeLimit = (v.length >= 3) ? Integer.parseInt(v[2].trim()) : 600;
 			ServerConnection c = conn;
 			LobbyState ls = lastLobby; // STATE에는 색이 없어서, 시작 직전 마지막 LOBBY의 색으로 그린다
 			SwingUtilities.invokeLater(() -> {
 				cards.show(root, SCREEN_GAME);
-				gamePanel.startGame(c, myId, mapW, mapH, ls);
+				gamePanel.startGame(c, myId, mapW, mapH, timeLimit, ls);
 			});
 			break;
 		}
-		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3 → 레벨업 선택 창
+		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3[,레벨1,레벨2,레벨3[,종류]] → 레벨업(보물상자) 선택 창
 			String[] v = data.split(Protocol.SEP_VALUE);
 			if (v.length >= 4) {
 				int level = Integer.parseInt(v[0].trim());
 				String[] cands = { v[1].trim(), v[2].trim(), v[3].trim() };
-				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands));
+				int[] levels = null; // 후보별 지금 레벨 (없으면 카드에 표시 안 함)
+				if (v.length >= 7) {
+					levels = new int[] { Integer.parseInt(v[4].trim()), Integer.parseInt(v[5].trim()),
+							Integer.parseInt(v[6].trim()) };
+				}
+				boolean isChest = v.length >= 8 && Integer.parseInt(v[7].trim()) == Protocol.PICK_CHEST;
+				int[] lv = levels;
+				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands, lv, isChest));
 			}
 			break;
 		}
