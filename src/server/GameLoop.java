@@ -31,6 +31,9 @@ public class GameLoop extends Thread {
 	public static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤
 	public static final double NIGHT_HP_SCALE = 1.5; // 밤에 새로 생기는 몬스터의 체력 배율
 	public static final int MAX_MONSTERS = 150; // 동시에 있을 수 있는 최대 수 (STATE 크기 제한)
+	// 보스: 경과 시간이 되면 한 번씩 나온다 (docs/game-design.md 3장). 일반 몬스터 생성은 그대로 이어진다
+	private static final int[] BOSS_SPAWN_SEC = { 300, 480 }; // 5:00, 8:00
+	private static final int[] BOSS_TYPES = { Protocol.BOSS_DASHER, Protocol.BOSS_JUMPER };
 	public static final int SPAWN_DIST = 700; // 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
 
 	// 경험치
@@ -46,6 +49,8 @@ public class GameLoop extends Thread {
 	private final ArrayList<Gem> gems = new ArrayList<>(); // 바닥에 떨어진 경험치 보석 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
 	private int spawnTimer = 0; // 다음 생성까지 남은 틱
+	private final boolean[] bossSpawned = new boolean[BOSS_TYPES.length]; // 보스별로 이미 나왔는지
+	private int chestPending = 0; // 보스를 처치해 아직 열지 않은 보물상자 수 (checkLevelUp이 하나씩 연다)
 	private int kills = 0; // 팀 처치 수 (STATE의 T 항목)
 	private int level = 1; // 팀 레벨 (두 플레이어가 함께 쓴다)
 	private int exp = 0; // 지금 레벨에서 모은 경험치
@@ -245,6 +250,7 @@ public class GameLoop extends Thread {
 			p.move(MAP_W, MAP_H);
 		}
 		spawnMonsters();
+		spawnBosses();
 		moveMonsters();
 		checkMonsterContacts();
 		updateRevives();
@@ -263,8 +269,14 @@ public class GameLoop extends Thread {
 	}
 
 	// 몬스터를 처치했을 때. 처치 수를 올리고 죽은 자리에 보석을 떨어뜨린다 (monsters에서 빼는 일은 부른 쪽이 한다)
+	// 보스는 보석 대신 보물상자: 이번 틱의 STATE를 보낸 뒤 checkLevelUp이 업그레이드 선택을 연다
 	private void onMonsterKilled(Monster m) {
 		kills++;
+		if (m instanceof Boss) {
+			chestPending++;
+			System.out.println("보스 처치: 종류 " + ((Boss) m).getBossType() + " (보물상자)");
+			return;
+		}
 		if (gems.size() < MAX_GEMS) {
 			gems.add(new Gem(m.getX(), m.getY(), m.getExp()));
 		} else {
@@ -297,14 +309,24 @@ public class GameLoop extends Thread {
 		exp += amount;
 	}
 
-	// 경험치가 필요량에 도달했으면 한 레벨만 올리고, 게임을 멈춘 뒤 플레이어마다 후보 3개를 LEVELUP으로 보낸다
-	// 한 번에 여러 레벨만큼 모였으면 재개한 다음 틱에 남은 경험치로 또 오른다 (한 레벨씩 차례로 고르도록)
+	// 열지 않은 보물상자가 있거나 경험치가 필요량에 도달했으면, 게임을 멈추고 플레이어마다 후보 3개를 LEVELUP으로 보낸다
+	// 보물상자가 먼저이고 레벨은 그대로다. 레벨업은 한 레벨만 올린다
+	// 한 번에 여러 개가 쌓였으면 재개한 다음 틱에 또 연다 (하나씩 차례로 고르도록)
 	private void checkLevelUp() {
-		if (!running || exp < expNeed()) {
+		if (!running) {
 			return;
 		}
-		exp -= expNeed();
-		level++;
+		int pick;
+		if (chestPending > 0) {
+			chestPending--;
+			pick = Protocol.PICK_CHEST;
+		} else if (exp >= expNeed()) {
+			exp -= expNeed();
+			level++;
+			pick = Protocol.PICK_LEVELUP;
+		} else {
+			return;
+		}
 		paused = true;
 		String[][] sent = new String[players.length][];
 		synchronized (selectLock) {
@@ -314,10 +336,10 @@ public class GameLoop extends Thread {
 				sent[i] = candidates[i];
 			}
 		}
-		System.out.println("레벨업: " + level + " (게임 일시정지)");
+		System.out.println((pick == Protocol.PICK_CHEST ? "보물상자: Lv " : "레벨업: ") + level + " (게임 일시정지)");
 		String v = Protocol.SEP_VALUE;
 		for (int i = 0; i < players.length; i++) {
-			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3 (뒤의 3개는 후보별 지금 레벨, game-design 5-1)
+			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류 (레벨1~3은 후보별 지금 레벨(game-design 5-1), 종류는 레벨업/보물상자)
 			StringBuilder msg = new StringBuilder(Protocol.LEVELUP + Protocol.SEP_TYPE + level);
 			for (String c : sent[i]) {
 				msg.append(v).append(c);
@@ -325,6 +347,7 @@ public class GameLoop extends Thread {
 			for (String c : sent[i]) {
 				msg.append(v).append(players[i].upgradeLevel(c)); // Player는 게임 루프 스레드에서만 바뀌므로 여기서 읽어도 된다
 			}
+			msg.append(v).append(pick);
 			server.writeToPlayer(players[i].getId(), msg.toString());
 		}
 	}
@@ -586,9 +609,14 @@ public class GameLoop extends Thread {
 		}
 	}
 
+	// 경과 시간(초)
+	private long elapsedSec() {
+		return (TIME_LIMIT_SEC * 1000L - remainMs) / 1000;
+	}
+
 	// 경과 시간에 맞는 난이도 단계 (STAGE_START_SEC의 칸 번호)
 	private int stage() {
-		long elapsedSec = (TIME_LIMIT_SEC * 1000L - remainMs) / 1000;
+		long elapsedSec = elapsedSec();
 		int s = 0;
 		for (int i = 0; i < STAGE_START_SEC.length; i++) {
 			if (elapsedSec >= STAGE_START_SEC[i]) {
@@ -626,6 +654,37 @@ public class GameLoop extends Thread {
 		}
 	}
 
+	// 보스가 나올 시간이 되면 살아 있는 플레이어 한 명 주변(화면 밖)에 만든다. 보스는 MAX_MONSTERS와 상관없이 나온다
+	private void spawnBosses() {
+		for (int i = 0; i < BOSS_TYPES.length; i++) {
+			if (bossSpawned[i] || elapsedSec() < BOSS_SPAWN_SEC[i]) {
+				continue;
+			}
+			Player target = randomAlivePlayer();
+			if (target == null) {
+				return; // 모두 쓰러졌으면 만들지 않는다 (곧 게임 오버)
+			}
+			bossSpawned[i] = true;
+			int r = Protocol.bossRadius(BOSS_TYPES[i]);
+			double angle = random.nextDouble() * Math.PI * 2;
+			double x = Math.max(r, Math.min(MAP_W - r, target.getX() + Math.cos(angle) * SPAWN_DIST));
+			double y = Math.max(r, Math.min(MAP_H - r, target.getY() + Math.sin(angle) * SPAWN_DIST));
+			monsters.add(new Boss(BOSS_TYPES[i], x, y));
+			System.out.println("보스 등장: 종류 " + BOSS_TYPES[i]);
+		}
+	}
+
+	// 보스 2가 착지하면 충격파 범위 안의 살아 있는 플레이어에게 피해 (맞은 직후 무적이면 안 맞는다)
+	private void shockwave(Boss b) {
+		double r2 = (double) Protocol.BOSS_SHOCK_RANGE * Protocol.BOSS_SHOCK_RANGE;
+		for (Player p : players) {
+			double dx = p.getX() - b.getX(), dy = p.getY() - b.getY();
+			if (p.canBeHurt() && dx * dx + dy * dy < r2) {
+				p.takeDamage(Boss.SHOCK_DAMAGE);
+			}
+		}
+	}
+
 	// 비율 표(몬스터 1~4의 %, 합 100)대로 종류를 고른다
 	private int randomMonsterType(int[] rate) {
 		int n = random.nextInt(100);
@@ -648,13 +707,16 @@ public class GameLoop extends Thread {
 		return alive.isEmpty() ? null : alive.get(random.nextInt(alive.size()));
 	}
 
-	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시 시간도 여기서 줄인다)
+	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시 시간도 여기서 줄인다). 보스 2의 착지 충격파도 여기서
 	private void moveMonsters() {
 		for (Monster m : monsters) {
 			m.tick();
 			Player target = nearestAlivePlayer(m.getX(), m.getY());
 			if (target != null) {
 				m.moveToward(target.getX(), target.getY());
+			}
+			if (m instanceof Boss && ((Boss) m).takeLanding()) {
+				shockwave((Boss) m);
 			}
 		}
 	}
@@ -676,7 +738,7 @@ public class GameLoop extends Thread {
 		return best;
 	}
 
-	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…;W,…;G,…
+	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…;B,…;W,…;G,… (보스는 monsters 안에 있고 toState가 B 항목을 만든다)
 	private String makeState() {
 		String v = Protocol.SEP_VALUE;
 		int remainSec = (int) ((Math.max(remainMs, 0) + 999) / 1000); // 올림

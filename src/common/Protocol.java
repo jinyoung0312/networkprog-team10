@@ -32,7 +32,7 @@ public class Protocol {
 	public static final String START = "START"; // 게임 시작 (서버 → 모두)
 	public static final String INPUT = "INPUT"; // 이동 방향 (클라이언트 → 서버)
 	public static final String STATE = "STATE"; // 게임 상태 (서버 → 모두)
-	public static final String LEVELUP = "LEVELUP"; // 레벨업, 레벨,후보1,후보2,후보3 (서버 → 각 플레이어)
+	public static final String LEVELUP = "LEVELUP"; // 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류 (서버 → 각 플레이어)
 	public static final String SELECT = "SELECT"; // 고른 후보 번호 1~3 (클라이언트 → 서버)
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
 	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨 (서버 → 모두)
@@ -65,6 +65,7 @@ public class Protocol {
 	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격 (피격: 최근 3틱 안에 무기에 맞았으면 1)
 	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도 (방향이 없는 무기는 각도 0)
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
+	public static final String ITEM_BOSS = "B"; // 보스: B,종류,x,y,체력,최대체력,상태
 
 	// STATE의 P 항목 값
 	public static final String DIR_LEFT = "L"; // 왼쪽을 봄
@@ -77,6 +78,21 @@ public class Protocol {
 	public static final int MONSTER_FAST = 2; // 빠름
 	public static final int MONSTER_TANK = 3; // 튼튼함
 	public static final int MONSTER_DASH = 4; // 돌진 (멈칫한 뒤 짧게 돌진)
+
+	// 보스 종류 번호 (STATE의 B 항목, docs/game-design.md 3장)
+	public static final int BOSS_DASHER = 1; // 빠르게 쫓아오다 대시 베기 (경과 5:00)
+	public static final int BOSS_JUMPER = 2; // 느리게 쫓아오다 점프해 내려찍기 (경과 8:00)
+
+	// 보스 상태 (STATE의 B 항목 마지막 값)
+	public static final int BOSS_STATE_NORMAL = 0; // 쫓아오는 중
+	public static final int BOSS_STATE_DASH = 1; // 대시 베기 중 (보스 1)
+	public static final int BOSS_STATE_JUMP = 2; // 점프 중, 닿아도 피해 없음 (보스 2)
+	public static final int BOSS_STATE_LAND = 3; // 막 착지해 충격파를 낸 직후 (보스 2, 충격파 그리기용)
+	public static final int BOSS_SHOCK_RANGE = 110; // 보스 2 착지 충격파 범위(px). 서버 판정과 화면의 충격파 원이 같은 값을 쓴다
+
+	// LEVELUP의 마지막 값: 무엇 때문에 고르는지
+	public static final int PICK_LEVELUP = 0; // 레벨업
+	public static final int PICK_CHEST = 1; // 보스를 처치해 나온 보물상자 (레벨은 그대로)
 
 	// 무기 종류 번호 (STATE의 W 항목, READY·LOBBY의 시작 무기)
 	public static final int WEAPON_SHOT = 1; // 투사체 (가까운 적에게 발사)
@@ -101,6 +117,11 @@ public class Protocol {
 	// 무기는 업그레이드로 크기가 바뀌므로 상수 없이 STATE의 W 항목에 담긴 반지름을 쓴다
 	public static final int PLAYER_RADIUS = 16;
 	public static final int GEM_RADIUS = 5; // 경험치 보석
+
+	// 보스 종류별 반지름
+	public static int bossRadius(int type) {
+		return (type == BOSS_JUMPER) ? 40 : 28;
+	}
 
 	// 몬스터 종류별 반지름. 모르는 종류는 기본 크기
 	public static int monsterRadius(int type) {
