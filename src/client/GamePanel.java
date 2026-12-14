@@ -777,9 +777,13 @@ public class GamePanel extends JPanel {
 			int tx = (getWidth() - fm.stringWidth(text)) / 2;
 			int ty = getHeight() / 3;
 			int boxH = fm.getHeight() + 12 + (hint != null ? 22 : 0);
-			int boxW = fm.stringWidth(text) + 32;
+			int lineW = fm.stringWidth(text);
+			if (hint != null) { // 아랫줄이 더 길 때도 상자 안에 들어오게 ("부활 중... 40%"는 윗줄이 짧다)
+				lineW = Math.max(lineW, g.getFontMetrics(UiFont.of(Font.PLAIN, 14)).stringWidth(hint));
+			}
+			int boxW = lineW + 32;
 			g.setColor(new Color(0, 0, 0, 150));
-			g.fillRoundRect(tx - 16, ty - fm.getAscent() - 8, boxW, boxH, 12, 12);
+			g.fillRoundRect((getWidth() - boxW) / 2, ty - fm.getAscent() - 8, boxW, boxH, 12, 12);
 			g.setColor(new Color(255, 120, 120));
 			g.drawString(text, tx, ty);
 			if (hint != null) {
