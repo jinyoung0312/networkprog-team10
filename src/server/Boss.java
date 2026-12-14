@@ -29,7 +29,7 @@ public class Boss extends Monster {
 	private int waitTimer; // 다음 대시·점프까지 남은 틱
 	private int actionTick = -1; // 대시·점프가 진행된 틱. -1이면 대시·점프 중이 아님
 	private double dirX, dirY; // 대시 방향 (단위 벡터)
-	private double fromX, fromY, toX, toY; // 점프 시작점과 도착점
+	private double fromX, fromY, toX, toY; // 점프 시작점과 도착점 (도착점은 맵 안으로 맞춘 값)
 	private int landShow = 0; // 착지 상태가 남은 틱
 	private boolean landed = false; // 이번 틱에 착지했으면 true (게임 루프가 takeLanding()으로 읽고 충격파를 준다)
 
@@ -100,9 +100,14 @@ public class Boss extends Monster {
 			moveDasher(tx, ty);
 		}
 		// 대시·점프로 맵 밖에 나가지 않게
+		x = clamp(x, GameLoop.MAP_W);
+		y = clamp(y, GameLoop.MAP_H);
+	}
+
+	// 보스 몸이 맵 밖으로 나가지 않는 좌표로 맞춘다
+	private double clamp(double v, int mapSize) {
 		int r = getRadius();
-		x = Math.max(r, Math.min(GameLoop.MAP_W - r, x));
-		y = Math.max(r, Math.min(GameLoop.MAP_H - r, y));
+		return Math.max(r, Math.min(mapSize - r, v));
 	}
 
 	// 보스 1: 쫓아오다가 대시. 대시 방향은 대시를 시작한 순간의 플레이어 쪽
@@ -148,8 +153,8 @@ public class Boss extends Monster {
 		if (--waitTimer <= 0) {
 			fromX = x;
 			fromY = y;
-			toX = tx;
-			toY = ty;
+			toX = clamp(tx, GameLoop.MAP_W); // 화면에 미리 보여 주는 곳과 실제 착지점이 같게
+			toY = clamp(ty, GameLoop.MAP_H);
 			actionTick = 0;
 			return;
 		}
@@ -163,11 +168,15 @@ public class Boss extends Monster {
 		return landShow > 0 ? Protocol.BOSS_STATE_LAND : Protocol.BOSS_STATE_NORMAL;
 	}
 
-	// STATE의 B 항목: B,종류,x,y,체력,최대체력,상태 (피격 깜빡임은 클라이언트가 체력이 줄었는지로 판단한다)
+	// STATE의 B 항목: B,종류,x,y,체력,최대체력,상태. 점프 중에만 끝에 도착점 x,y를 붙인다 (피격 깜빡임은 클라이언트가 체력이 줄었는지로 판단한다)
 	@Override
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		return Protocol.ITEM_BOSS + v + bossType + v + Math.round(x) + v + Math.round(y) + v + Math.max(getHp(), 0) + v
+		String s = Protocol.ITEM_BOSS + v + bossType + v + Math.round(x) + v + Math.round(y) + v + Math.max(getHp(), 0) + v
 				+ maxHp + v + state();
+		if (isJumping()) {
+			s += v + Math.round(toX) + v + Math.round(toY);
+		}
+		return s;
 	}
 }

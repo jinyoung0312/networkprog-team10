@@ -65,7 +65,7 @@ public class Protocol {
 	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격,얼음,화상 (피격: 최근 3틱 안에 무기에 맞았으면 1, 얼음·화상: 그 상태면 1)
 	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도[,폭] (방향이 없는 무기는 각도 0. 불 뿜기·냉기만 끝에 부채꼴 폭(도))
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
-	public static final String ITEM_BOSS = "B"; // 보스: B,종류,x,y,체력,최대체력,상태
+	public static final String ITEM_BOSS = "B"; // 보스: B,종류,x,y,체력,최대체력,상태 (점프 중에만 끝에 도착점 x,y)
 
 	// STATE의 P 항목 값
 	public static final String DIR_LEFT = "L"; // 왼쪽을 봄
