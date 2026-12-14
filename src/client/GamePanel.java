@@ -68,6 +68,8 @@ public class GamePanel extends JPanel {
 	private final long[] hitTime = new long[3];
 	// 플레이어별로 마지막으로 위치가 바뀐 시각 (걷기 프레임을 돌릴지 정한다. 플레이어 ID 1, 2)
 	private final long[] moveTime = new long[3];
+	// 관전: 쓰러져 있는 동안 스페이스바를 누르고 있으면 카메라가 동료를 비춘다 (EDT에서 쓰고, 그릴 때 읽는다)
+	private volatile boolean spectating = false;
 	// 보스별(종류 1, 2) 시각: 체력이 줄어든 때, 점프를 시작한 때, 착지한 때
 	private final long[] bossHitTime = new long[3];
 	private final long[] bossJumpStart = new long[3];
@@ -149,6 +151,7 @@ public class GamePanel extends JPanel {
 			@Override
 			public void focusLost(FocusEvent e) {
 				up = down = left = right = false;
+				spectating = false; // 스페이스바도 뗀 것으로
 				sendInputIfChanged();
 			}
 		});
@@ -168,6 +171,7 @@ public class GamePanel extends JPanel {
 			nameOf[id] = (e != null && e.name != null && !e.name.isEmpty()) ? e.name : "플레이어 " + id;
 		}
 		state = null;
+		spectating = false;
 		result = null; // 지난 게임의 결과 창·레벨업 창이 새 게임에 남지 않게
 		choices = null;
 		chosen = 0;
@@ -331,14 +335,39 @@ public class GamePanel extends JPanel {
 			if (me) {
 				name += " (나)";
 			}
-			g.setFont(UiFont.of(Font.BOLD, 17));
-			fm = g.getFontMetrics();
-			g.setColor(new Color(70, 50, 60));
-			g.drawString(name, left + 26, y + 23);
-			drawStatValue(g, st[1] + "마리", st[1] == maxKills && stats.size() > 1 && st[1] > 0, colKills, y + 23);
+			boolean bestKills = st[1] == maxKills && stats.size() > 1 && st[1] > 0;
+			// 이름이 쓸 수 있는 폭: 처치 수(★ 포함) 칸 왼쪽까지. 긴 닉네임(한글 8자 + "(나)")이면 글자를 줄이고,
+			// 그래도 넘치면 뒤를 "…"로 줄인다 (처치 수·★과 겹치지 않게)
+			int nameX = left + 26;
+			int nameMax = colKills - statValueWidth(g, st[1] + "마리", bestKills) - 10 - nameX;
+			drawFittedText(g, name, nameX, y + 23, nameMax, 17, 12, new Color(70, 50, 60));
+			drawStatValue(g, st[1] + "마리", bestKills, colKills, y + 23);
 			drawStatValue(g, String.format("%,d", st[2]), st[2] == maxDamage && stats.size() > 1 && st[2] > 0, colDamage, y + 23);
 			y += 40;
 		}
+	}
+
+	// drawStatValue가 차지하는 폭 (★ 포함)
+	private int statValueWidth(Graphics2D g, String text, boolean best) {
+		FontMetrics fm = g.getFontMetrics(UiFont.of(Font.BOLD, 17));
+		return fm.stringWidth(text) + (best ? fm.stringWidth("★") + 3 : 0);
+	}
+
+	// maxWidth 안에 들어가도록 글자 크기를 size부터 minSize까지 줄여 그리고, 그래도 넘치면 뒤를 "…"로 줄인다
+	private void drawFittedText(Graphics2D g, String text, int x, int baseY, int maxWidth, int size, int minSize,
+			Color color) {
+		Font f = UiFont.of(Font.BOLD, size);
+		while (size > minSize && g.getFontMetrics(f).stringWidth(text) > maxWidth) {
+			f = UiFont.of(Font.BOLD, --size);
+		}
+		FontMetrics fm = g.getFontMetrics(f);
+		String t = text;
+		while (t.length() > 1 && fm.stringWidth(t) > maxWidth) {
+			t = t.substring(0, t.length() - 2) + "…";
+		}
+		g.setFont(f);
+		g.setColor(color);
+		g.drawString(t, x, baseY);
 	}
 
 	// 오른쪽 맞춤 값. best면 금색 ★을 붙인다 (같으면 둘 다)
@@ -542,6 +571,10 @@ public class GamePanel extends JPanel {
 		}
 		if (old != null) {
 			trackBosses(old, s);
+			PlayerInfo meBefore = old.findPlayer(myId), meNow = s.findPlayer(myId);
+			if (meBefore != null && meBefore.down && meNow != null && !meNow.down) {
+				spectating = false; // 부활하면 스페이스바를 뗀 것으로 (계속 누르고 있어도 내 캐릭터로 돌아온다)
+			}
 		}
 		state = s;
 	}
@@ -617,6 +650,10 @@ public class GamePanel extends JPanel {
 			}
 		}
 		switch (code) {
+		case KeyEvent.VK_SPACE: // 관전 키: 누르고 있는 동안만. 쓰러져 있지 않으면 그릴 때 무시된다
+			spectating = pressed;
+			repaint();
+			return; // 이동이 아니라 INPUT은 보내지 않는다
 		case KeyEvent.VK_W:
 		case KeyEvent.VK_UP:
 			up = pressed;
@@ -669,10 +706,13 @@ public class GamePanel extends JPanel {
 			return;
 		}
 
-		// 카메라: 내 캐릭터를 화면 가운데에 둔다
+		// 카메라: 내 캐릭터를 화면 가운데에 둔다. 쓰러져서 스페이스바를 누르고 있으면 동료를 가운데에 (관전)
 		PlayerInfo me = s.findPlayer(myId);
-		int camX = (me != null ? me.x : mapW / 2) - getWidth() / 2;
-		int camY = (me != null ? me.y : mapH / 2) - getHeight() / 2;
+		PlayerInfo partner = partnerOf(s);
+		boolean watching = spectating && me != null && me.down && partner != null;
+		PlayerInfo center = watching ? partner : me;
+		int camX = (center != null ? center.x : mapW / 2) - getWidth() / 2;
+		int camY = (center != null ? center.y : mapH / 2) - getHeight() / 2;
 
 		drawMap(g, camX, camY, nightLevel(s));
 
@@ -719,21 +759,106 @@ public class GamePanel extends JPanel {
 			g.drawRect(0, 0, getWidth(), getHeight());
 			g.setStroke(new BasicStroke(1));
 		}
+		// 화면 밖에 있는 사람 쪽 화살표: 평소엔 동료, 관전 중엔 내 무덤
+		PlayerInfo away = watching ? me : partner;
+		if (away != null) {
+			drawEdgeArrow(g, away, camX, camY);
+		}
 		drawHud(g, s, me);
 		drawBossBars(g, s);
-		if (me != null && me.down) { // 화면 가운데는 내 캐릭터 자리라 조금 위에 쓴다
+		if (me != null && me.down) { // 화면 가운데는 캐릭터 자리라 조금 위에 쓴다
 			g.setFont(UiFont.of(Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
 			String text = me.revive > 0 ? "부활 중... " + me.revive + "%" : "쓰러졌습니다 - 동료가 곁에 오면 부활해요";
+			String hint = watching ? "동료를 보는 중 · 스페이스바를 떼면 돌아가요" : "스페이스바(누르고 있기): 동료 보기";
+			if (partner == null) {
+				hint = null; // 동료가 없으면 볼 사람이 없다
+			}
 			int tx = (getWidth() - fm.stringWidth(text)) / 2;
 			int ty = getHeight() / 3;
+			int boxH = fm.getHeight() + 12 + (hint != null ? 22 : 0);
+			int boxW = fm.stringWidth(text) + 32;
 			g.setColor(new Color(0, 0, 0, 150));
-			g.fillRoundRect(tx - 16, ty - fm.getAscent() - 8, fm.stringWidth(text) + 32, fm.getHeight() + 12, 12, 12);
+			g.fillRoundRect(tx - 16, ty - fm.getAscent() - 8, boxW, boxH, 12, 12);
 			g.setColor(new Color(255, 120, 120));
 			g.drawString(text, tx, ty);
+			if (hint != null) {
+				g.setFont(UiFont.of(Font.PLAIN, 14));
+				FontMetrics hm = g.getFontMetrics();
+				g.setColor(watching ? new Color(255, 230, 140) : new Color(230, 230, 230));
+				g.drawString(hint, (getWidth() - hm.stringWidth(hint)) / 2, ty + 24);
+			}
 		}
 		drawLevelUp(g); // 레벨업 선택 창은 맨 위에
 		drawResult(g); // 결과 창은 그보다 위에
+	}
+
+	// 나 아닌 플레이어 (없으면 null)
+	private PlayerInfo partnerOf(GameState s) {
+		for (PlayerInfo p : s.players) {
+			if (p.id != myId) {
+				return p;
+			}
+		}
+		return null;
+	}
+
+	// 화면 밖에 있는 플레이어 쪽으로 화면 가장자리에 그 사람 색의 화살표를 그린다
+	// 쓰러져 있으면 빨강·흰색으로 깜빡이고 "부활 필요"를 붙여 찾기 쉽게 한다
+	private static final int ARROW_MARGIN = 34; // 화면 왼쪽·오른쪽 가장자리에서 화살표 중심까지
+	private static final int ARROW_MARGIN_TOP = 64; // 위쪽: 레벨·남은 시간·처치 수 줄 아래
+	private static final int ARROW_MARGIN_BOTTOM = 70; // 아래쪽: 내 체력 바 위
+	private static final int ARROW_BLINK_MS = 350;
+
+	private void drawEdgeArrow(Graphics2D g, PlayerInfo p, int camX, int camY) {
+		int sx = p.x - camX, sy = p.y - camY;
+		int half = PLAYER_SIZE / 2;
+		if (sx >= -half && sx <= getWidth() + half && sy >= -half && sy <= getHeight() + half) {
+			return; // 화면 안에 보이면 화살표 없음
+		}
+		double cx = getWidth() / 2.0, cy = getHeight() / 2.0;
+		double dx = sx - cx, dy = sy - cy;
+		// 화면 가운데에서 그 사람 쪽으로 그은 선이 (가장자리 - 여백) 사각형과 만나는 점
+		// 위·아래는 HUD(레벨·시간·처치 수, 체력 바)를 가리지 않게 여백을 더 둔다
+		double kx = dx > 0 ? (getWidth() - ARROW_MARGIN - cx) / dx : dx < 0 ? (ARROW_MARGIN - cx) / dx : Double.MAX_VALUE;
+		double ky = dy > 0 ? (getHeight() - ARROW_MARGIN_BOTTOM - cy) / dy
+				: dy < 0 ? (ARROW_MARGIN_TOP - cy) / dy : Double.MAX_VALUE;
+		double k = Math.min(kx, ky);
+		int ax = (int) (cx + dx * k), ay = (int) (cy + dy * k);
+		double angle = Math.atan2(dy, dx);
+
+		String code = (p.id > 0 && p.id < colorOf.length) ? colorOf[p.id] : Protocol.CHAR_1;
+		Color fill = Codes.colorOf(code);
+		boolean blinkOn = (System.currentTimeMillis() / ARROW_BLINK_MS) % 2 == 0;
+		if (p.down) {
+			fill = blinkOn ? new Color(235, 60, 60) : Color.WHITE;
+		}
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.translate(ax, ay);
+		g2.rotate(angle);
+		java.awt.Polygon tri = new java.awt.Polygon(new int[] { 18, -10, -4, -10 }, new int[] { 0, -13, 0, 13 }, 4);
+		g2.setColor(new Color(0, 0, 0, 110)); // 그림자
+		g2.translate(2, 2);
+		g2.fillPolygon(tri);
+		g2.translate(-2, -2);
+		g2.setColor(fill);
+		g2.fillPolygon(tri);
+		g2.setColor(new Color(40, 30, 40));
+		g2.setStroke(new BasicStroke(2));
+		g2.drawPolygon(tri);
+		g2.dispose();
+
+		// 화살표 옆 글자: 동료는 "P2"(쓰러졌으면 "P2 · 부활 필요"), 관전 중 내 무덤은 "내 무덤"
+		String label = p.id == myId ? "내 무덤" : "P" + p.id + (p.down ? " · 부활 필요" : "");
+		g.setFont(UiFont.of(Font.BOLD, 12));
+		FontMetrics fm = g.getFontMetrics();
+		int lx = (int) (ax - Math.cos(angle) * 34) - fm.stringWidth(label) / 2; // 화살표보다 화면 안쪽에
+		int ly = (int) (ay - Math.sin(angle) * 26) + 4;
+		lx = Math.max(4, Math.min(getWidth() - fm.stringWidth(label) - 4, lx));
+		g.setColor(new Color(0, 0, 0, 140));
+		g.fillRoundRect(lx - 5, ly - fm.getAscent() - 2, fm.stringWidth(label) + 10, fm.getHeight() + 2, 8, 8);
+		g.setColor(p.down && p.id != myId ? new Color(255, 150, 150) : Color.WHITE);
+		g.drawString(label, lx, ly);
 	}
 
 	// 소드 베기(W,4)가 처음 보인 시각을 각도별로 기록하고, 사라진 것은 지운다
@@ -827,11 +952,22 @@ public class GamePanel extends JPanel {
 			g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.85f));
 			g2.translate(sx, sy);
 			g2.rotate(Math.toRadians(w.angle)); // 화면 좌표는 y가 아래라 양수 회전이 시계 방향 = 서버 각도와 같다
-			// 폭이 넓어진 만큼 세로로 늘린다. 부채꼴이 아주 넓어지면(예: 180°) 늘리는 대신 2배까지만
-			g2.scale(flicker, flicker * Math.min(2.0, width / (double) baseWidth));
-			// 그림의 불·입김이 그림 오른쪽 끝에서 잘려 있어서, 닿는 거리(r)의 원으로 잘라 둥근 부채꼴 끝을 만든다
-			g2.clip(new java.awt.geom.Ellipse2D.Double(-r, -r, r * 2, r * 2));
+			// 실제 판정 범위(반지름 r, 폭 width)와 똑같은 부채꼴로 먼저 자른다. 늘리기 전에 잘라야 원이 타원이 되지 않는다
+			g2.clip(new java.awt.geom.Arc2D.Double(-r, -r, r * 2, r * 2, -width / 2.0, width, java.awt.geom.Arc2D.PIE));
+			g2.scale(flicker, flicker); // 일렁임은 가로세로 같은 비율로만 (모양이 찌그러지지 않게)
 			g2.drawImage(img, -r, -r, r * 2, r * 2, null);
+			// 폭이 그림의 기본 폭보다 넓으면 세로로 늘리지 않고, 그림의 위쪽 절반·아래쪽 절반을 바깥으로 더 돌려 그려서
+			// 부채꼴 각도를 넓힌다 (세로로 늘리면 반각이 atan(배율 × tan(기본 반각))이 되어 실제 폭과 달라졌다)
+			double extra = (width - baseWidth) / 2.0;
+			if (extra > 0) {
+				for (int side = -1; side <= 1; side += 2) { // -1: 위쪽 절반, +1: 아래쪽 절반
+					Graphics2D g3 = (Graphics2D) g2.create();
+					g3.rotate(Math.toRadians(side * extra));
+					g3.clip(new Rectangle(-r * 2, side < 0 ? -r * 2 : 0, r * 4, r * 2));
+					g3.drawImage(img, -r, -r, r * 2, r * 2, null);
+					g3.dispose();
+				}
+			}
 		} else {
 			// 그림이 없으면 반투명 부채꼴. fillArc는 반시계 방향이 기준이라 각도의 부호를 뒤집는다
 			g2.setColor(flame ? new Color(255, 140, 40, 120) : new Color(150, 220, 255, 120));
