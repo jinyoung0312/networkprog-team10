@@ -949,25 +949,13 @@ public class GamePanel extends JPanel {
 			if (flame) { // 불은 크기를 조금씩 바꿔 일렁이게
 				flicker = 1.0 + 0.06 * Math.sin(System.currentTimeMillis() * 2 * Math.PI / FLAME_FLICKER_MS);
 			}
-			g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.85f));
+			BufferedImage layer = breathLayer(img, w.type, r, width, baseWidth);
 			g2.translate(sx, sy);
 			g2.rotate(Math.toRadians(w.angle)); // 화면 좌표는 y가 아래라 양수 회전이 시계 방향 = 서버 각도와 같다
-			// 실제 판정 범위(반지름 r, 폭 width)와 똑같은 부채꼴로 먼저 자른다. 늘리기 전에 잘라야 원이 타원이 되지 않는다
-			g2.clip(new java.awt.geom.Arc2D.Double(-r, -r, r * 2, r * 2, -width / 2.0, width, java.awt.geom.Arc2D.PIE));
 			g2.scale(flicker, flicker); // 일렁임은 가로세로 같은 비율로만 (모양이 찌그러지지 않게)
-			g2.drawImage(img, -r, -r, r * 2, r * 2, null);
-			// 폭이 그림의 기본 폭보다 넓으면 세로로 늘리지 않고, 그림의 위쪽 절반·아래쪽 절반을 바깥으로 더 돌려 그려서
-			// 부채꼴 각도를 넓힌다 (세로로 늘리면 반각이 atan(배율 × tan(기본 반각))이 되어 실제 폭과 달라졌다)
-			double extra = (width - baseWidth) / 2.0;
-			if (extra > 0) {
-				for (int side = -1; side <= 1; side += 2) { // -1: 위쪽 절반, +1: 아래쪽 절반
-					Graphics2D g3 = (Graphics2D) g2.create();
-					g3.rotate(Math.toRadians(side * extra));
-					g3.clip(new Rectangle(-r * 2, side < 0 ? -r * 2 : 0, r * 4, r * 2));
-					g3.drawImage(img, -r, -r, r * 2, r * 2, null);
-					g3.dispose();
-				}
-			}
+			// 반투명은 다 만든 부채꼴에 한 번만 준다 (조각마다 주면 겹친 곳이 더 진해진다)
+			g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.85f));
+			g2.drawImage(layer, -r, -r, null);
 		} else {
 			// 그림이 없으면 반투명 부채꼴. fillArc는 반시계 방향이 기준이라 각도의 부호를 뒤집는다
 			g2.setColor(flame ? new Color(255, 140, 40, 120) : new Color(150, 220, 255, 120));
@@ -976,6 +964,42 @@ public class GamePanel extends JPanel {
 			g2.drawArc(sx - r, sy - r, r * 2, r * 2, -w.angle - width / 2, width);
 		}
 		g2.dispose();
+	}
+
+	// 0° 방향 부채꼴 그림 한 장 (불투명하게 만든 뒤 화면에 그릴 때 한 번만 반투명하게)
+	// 실제 판정 범위(반지름 r, 폭 width)와 같은 부채꼴로 자르고, 폭이 그림의 기본 폭보다 넓으면 그림의 위쪽·아래쪽 절반을
+	// (폭 - 기본 폭) / 2만큼 바깥으로 더 돌려 그려 넓힌다. 같은 종류·거리·폭이면 다시 만들지 않는다
+	private final java.util.Map<String, BufferedImage> breathLayers = new java.util.HashMap<>();
+
+	private BufferedImage breathLayer(BufferedImage img, int type, int r, int width, int baseWidth) {
+		String key = type + "," + r + "," + width;
+		BufferedImage layer = breathLayers.get(key);
+		if (layer != null) {
+			return layer;
+		}
+		layer = new BufferedImage(r * 2, r * 2, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D lg = layer.createGraphics();
+		lg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		lg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		lg.translate(r, r); // 그림 가운데 = 플레이어 자리
+		lg.clip(new java.awt.geom.Arc2D.Double(-r, -r, r * 2, r * 2, -width / 2.0, width, java.awt.geom.Arc2D.PIE));
+		lg.drawImage(img, -r, -r, r * 2, r * 2, null);
+		double extra = (width - baseWidth) / 2.0;
+		if (extra > 0) {
+			for (int side = -1; side <= 1; side += 2) { // -1: 위쪽 절반, +1: 아래쪽 절반
+				Graphics2D g3 = (Graphics2D) lg.create();
+				g3.rotate(Math.toRadians(side * extra));
+				g3.clip(new Rectangle(-r * 2, side < 0 ? -r * 2 : 0, r * 4, r * 2));
+				g3.drawImage(img, -r, -r, r * 2, r * 2, null);
+				g3.dispose();
+			}
+		}
+		lg.dispose();
+		if (breathLayers.size() > 32) { // 폭·거리 조합은 몇 개뿐이지만 혹시 많아지면 비운다
+			breathLayers.clear();
+		}
+		breathLayers.put(key, layer);
+		return layer;
 	}
 
 	private boolean offScreen(int sx, int sy, int r) {
