@@ -47,6 +47,10 @@ public class GamePanel extends JPanel {
 	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) }; // 그림이 없을 때 (1, 2)
 	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버의 밤 난이도와 같은 시각)
 	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
+	// 파이어·아이스 (game-design 4-1, 9-4)
+	private static final int FLAME_BASE_WIDTH = 60; // 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 그만큼 세로로 늘린다
+	private static final int FREEZE_BASE_WIDTH = 90; // weapon_6의 부채꼴 폭(도)
+	private static final int FLAME_FLICKER_MS = 120; // 불꽃이 일렁이는 주기
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
@@ -491,6 +495,9 @@ public class GamePanel extends JPanel {
 		if (walk == null) {
 			return Assets.monster(m.type);
 		}
+		if (m.frozen) { // 얼어 있으면 걷기 프레임을 멈춘다 (game-design 9-4)
+			return walk[index % walk.length];
+		}
 		int ms = (m.type == Protocol.MONSTER_FAST) ? FLY_FRAME_MS : MONSTER_FRAME_MS;
 		return walk[(int) ((System.currentTimeMillis() / ms + index) % walk.length)];
 	}
@@ -721,6 +728,37 @@ public class GamePanel extends JPanel {
 	}
 
 	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
+	// 파이어·아이스: 플레이어 위치에서 '각도' 방향으로 반지름 '거리'(r), 폭 '폭'(도)인 부채꼴 (game-design 9-4)
+	// 그림은 가운데가 플레이어 자리이고 오른쪽(0°)으로 퍼지게 그려져 있어서, 각도만큼 돌리고 폭에 맞춰 세로로 늘린다
+	private void drawBreath(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
+		boolean flame = w.type == Protocol.WEAPON_FLAME;
+		int baseWidth = flame ? FLAME_BASE_WIDTH : FREEZE_BASE_WIDTH;
+		int width = (w.width > 0) ? w.width : baseWidth; // 폭 값이 없으면 기본 폭
+		BufferedImage img = Assets.weapon(w.type);
+		Graphics2D g2 = (Graphics2D) g.create();
+		if (img != null) {
+			double flicker = 1.0;
+			if (flame) { // 불은 크기를 조금씩 바꿔 일렁이게
+				flicker = 1.0 + 0.06 * Math.sin(System.currentTimeMillis() * 2 * Math.PI / FLAME_FLICKER_MS);
+			}
+			g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.85f));
+			g2.translate(sx, sy);
+			g2.rotate(Math.toRadians(w.angle)); // 화면 좌표는 y가 아래라 양수 회전이 시계 방향 = 서버 각도와 같다
+			// 폭이 넓어진 만큼 세로로 늘린다. 부채꼴이 아주 넓어지면(예: 180°) 늘리는 대신 2배까지만
+			g2.scale(flicker, flicker * Math.min(2.0, width / (double) baseWidth));
+			// 그림의 불·입김이 그림 오른쪽 끝에서 잘려 있어서, 닿는 거리(r)의 원으로 잘라 둥근 부채꼴 끝을 만든다
+			g2.clip(new java.awt.geom.Ellipse2D.Double(-r, -r, r * 2, r * 2));
+			g2.drawImage(img, -r, -r, r * 2, r * 2, null);
+		} else {
+			// 그림이 없으면 반투명 부채꼴. fillArc는 반시계 방향이 기준이라 각도의 부호를 뒤집는다
+			g2.setColor(flame ? new Color(255, 140, 40, 120) : new Color(150, 220, 255, 120));
+			g2.fillArc(sx - r, sy - r, r * 2, r * 2, -w.angle - width / 2, width);
+			g2.setColor(flame ? new Color(255, 90, 20, 200) : new Color(120, 200, 255, 200));
+			g2.drawArc(sx - r, sy - r, r * 2, r * 2, -w.angle - width / 2, width);
+		}
+		g2.dispose();
+	}
+
 	private boolean offScreen(int sx, int sy, int r) {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
@@ -844,8 +882,13 @@ public class GamePanel extends JPanel {
 		BufferedImage img = monsterImage(m, index);
 		if (img != null) {
 			// M 항목에는 방향이 없어서, 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, game-design 2-3)
+			// 방금 맞았으면 하얀 실루엣이 먼저 (화상 피해 때도 깜빡인다), 아니면 얼음 → 화상 순서로 덧칠 (9-4)
 			if (m.hit) {
-				img = Assets.white(img); // 방금 맞았으면 하얀 실루엣 (피격 값은 3틱 동안 1)
+				img = Assets.white(img); // 피격 값은 3틱 동안 1
+			} else if (m.frozen) {
+				img = Assets.frozen(img);
+			} else if (m.burned) {
+				img = Assets.burned(img);
 			}
 			if (facesLeft(m, s)) {
 				g.drawImage(img, sx + r, sy - r, -r * 2, r * 2, null);
@@ -857,6 +900,10 @@ public class GamePanel extends JPanel {
 		Color c = (m.type >= 1 && m.type <= MONSTER_COLORS.length) ? MONSTER_COLORS[m.type - 1] : MONSTER_COLORS[0];
 		if (m.hit) {
 			c = Color.WHITE; // 그림이 없으면 흰 도형으로 깜빡임
+		} else if (m.frozen) {
+			c = new Color(150, 220, 255);
+		} else if (m.burned) {
+			c = new Color(255, 130, 40);
 		}
 		g.setColor(c);
 		g.fillOval(sx - r, sy - r, r * 2, r * 2);
@@ -902,6 +949,10 @@ public class GamePanel extends JPanel {
 		}
 		if (w.type == Protocol.WEAPON_SLASH) {
 			drawSlash(g, w, sx, sy, r, s);
+			return;
+		}
+		if (w.type == Protocol.WEAPON_FLAME || w.type == Protocol.WEAPON_FREEZE) {
+			drawBreath(g, w, sx, sy, r);
 			return;
 		}
 		BufferedImage img = Assets.weapon(w.type);

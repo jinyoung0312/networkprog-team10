@@ -65,6 +65,10 @@ public class Codes {
 			return "스파크";
 		case Protocol.WEAPON_SLASH:
 			return "소드";
+		case Protocol.WEAPON_FLAME:
+			return "파이어";
+		case Protocol.WEAPON_FREEZE:
+			return "아이스";
 		default:
 			return "무기 " + type;
 		}
@@ -81,6 +85,10 @@ public class Codes {
 			return weaponName(Protocol.WEAPON_AREA);
 		case Protocol.W_SLASH:
 			return weaponName(Protocol.WEAPON_SLASH);
+		case Protocol.W_FLAME:
+			return weaponName(Protocol.WEAPON_FLAME);
+		case Protocol.W_FREEZE:
+			return weaponName(Protocol.WEAPON_FREEZE);
 		case Protocol.U_MAXHP:
 			return "최대 체력";
 		case Protocol.U_SPEED:
@@ -107,6 +115,8 @@ public class Codes {
 		case Protocol.W_BOOMERANG:
 		case Protocol.W_AREA:
 		case Protocol.W_SLASH:
+		case Protocol.W_FLAME:
+		case Protocol.W_FREEZE:
 			return "없으면 새로 얻고, 있으면 무기 레벨 +1";
 		case Protocol.U_MAXHP:
 			return "최대 체력 +20, 체력도 20 회복";
@@ -143,6 +153,10 @@ public class Codes {
 			return "주변 원 안의 적에게 계속 피해";
 		case Protocol.WEAPON_SLASH:
 			return "앞쪽 반원을 칼로 벤다";
+		case Protocol.WEAPON_FLAME:
+			return "앞쪽 부채꼴로 불을 뿜어 화상";
+		case Protocol.WEAPON_FREEZE:
+			return "앞쪽 입김으로 적을 얼린다";
 		default:
 			return "";
 		}

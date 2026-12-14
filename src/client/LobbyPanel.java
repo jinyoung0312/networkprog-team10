@@ -32,7 +32,7 @@ public class LobbyPanel extends BackgroundPanel {
 
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,
-			Protocol.WEAPON_SLASH };
+			Protocol.WEAPON_SLASH, Protocol.WEAPON_FLAME, Protocol.WEAPON_FREEZE };
 
 	// 카드 안쪽 (lobby_bg.png 1440×966 기준): 왼쪽 = 플레이어 1, 오른쪽 = 플레이어 2
 	private static final int[] CARD_X = { 265, 779 };
@@ -121,11 +121,11 @@ public class LobbyPanel extends BackgroundPanel {
 				colorButtons[card][i].setBounds(area(bx, 478, bx + bw, 520));
 				colorButtons[card][i].setFont(small);
 			}
-			// 능력 4개: 2×2
-			int ww = (CARD_W - 40 - gap) / 2;
+			// 능력 6개: 3×2 (2×2였을 때와 같은 높이 안에 들어가게 한 줄에 3개)
+			int ww = (CARD_W - 40 - gap * 2) / 3;
 			for (int i = 0; i < WEAPONS.length; i++) {
-				int bx = x + 20 + (i % 2) * (ww + gap);
-				int by = 560 + (i / 2) * (46 + gap);
+				int bx = x + 20 + (i % 3) * (ww + gap);
+				int by = 560 + (i / 3) * (46 + gap);
 				weaponButtons[card][i].setBounds(area(bx, by, bx + ww, by + 46));
 				weaponButtons[card][i].setFont(small);
 			}

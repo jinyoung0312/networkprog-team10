@@ -40,6 +40,8 @@ public class Assets {
 		loadOne("weapon_1.png");
 		loadOne("weapon_2.png");
 		loadOne("weapon_4.png");
+		loadOne("weapon_5.png"); // 파이어 불꽃 (P3)
+		loadOne("weapon_6.png"); // 아이스 입김 (P3)
 		loadOne("gem.png");
 		for (int n = 1; n <= 4; n++) { // 캐릭터·몬스터 걷기 프레임 (있는 장수만큼)
 			loadWalk("player_C" + n);
@@ -146,6 +148,39 @@ public class Assets {
 
 	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, game-design 9-3)
 	// 처음 부를 때 한 번 만들어 보관한다. 화면 스레드에서만 부른다
+	// 얼음·화상 덧칠 그림: 원래 그림 위에 색을 반쯤 섞는다 (투명도는 그대로). 그림마다·색마다 한 번만 만든다
+	// (game-design 9-4: 그림 파일을 따로 두지 않고 Assets가 만든다)
+	private static final Map<BufferedImage, BufferedImage> icy = new HashMap<>();
+	private static final Map<BufferedImage, BufferedImage> fiery = new HashMap<>();
+
+	public static BufferedImage frozen(BufferedImage img) {
+		return tinted(img, icy, 140, 220, 255, 0.55);
+	}
+
+	public static BufferedImage burned(BufferedImage img) {
+		return tinted(img, fiery, 255, 120, 30, 0.45);
+	}
+
+	private static BufferedImage tinted(BufferedImage img, Map<BufferedImage, BufferedImage> cache, int tr, int tg, int tb,
+			double k) {
+		BufferedImage t = cache.get(img);
+		if (t == null) {
+			t = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_ARGB);
+			for (int y = 0; y < img.getHeight(); y++) {
+				for (int x = 0; x < img.getWidth(); x++) {
+					int p = img.getRGB(x, y);
+					int a = (p >>> 24) & 0xff;
+					int r = (int) (((p >> 16) & 0xff) * (1 - k) + tr * k);
+					int g = (int) (((p >> 8) & 0xff) * (1 - k) + tg * k);
+					int b = (int) ((p & 0xff) * (1 - k) + tb * k);
+					t.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+				}
+			}
+			cache.put(img, t);
+		}
+		return t;
+	}
+
 	public static BufferedImage white(BufferedImage img) {
 		BufferedImage w = whites.get(img);
 		if (w == null) {
