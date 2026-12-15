@@ -1099,7 +1099,9 @@ public class GamePanel extends JPanel {
 		}
 		BufferedImage[] walk = Assets.bossWalk(b.type);
 		if (walk != null) {
-			BufferedImage img = walk[(int) ((now / BOSS_FRAME_MS) % walk.length)];
+			// 점프하는 동안은 걷기 1번 그림으로 멈춰 둔다 (game-design 9-1)
+			BufferedImage img = (b.state == Protocol.BOSS_STATE_JUMP) ? walk[0]
+					: walk[(int) ((now / BOSS_FRAME_MS) % walk.length)];
 			if (flash) {
 				img = Assets.white(img);
 			}
