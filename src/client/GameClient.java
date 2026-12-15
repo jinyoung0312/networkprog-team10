@@ -27,7 +27,6 @@ public class GameClient extends JFrame implements MessageListener {
 	private static final String SCREEN_LOBBY = "lobby";
 	private static final String SCREEN_GAME = "game";
 	private static final String SCREEN_RANKING = "ranking";
-	// TODO: 12주차 레벨업 선택 창·결과 화면, 13주차 랭킹 화면
 
 	private final CardLayout cards = new CardLayout();
 	private final JPanel root = new JPanel(cards);
@@ -47,7 +46,7 @@ public class GameClient extends JFrame implements MessageListener {
 
 	public GameClient() {
 		super("네트워크프로그래밍 10조");
-		// 랭킹은 서버에 기록이 있어서 접속한 뒤 로비에서만 본다. 타이틀의 랭킹 버튼은 안내만 띄운다
+		// 랭킹은 서버에 기록이 있다. 타이틀에서는 잠깐 접속해 RANK만 받아 오고(rankingFromTitle), 로비에서는 지금 연결로 받는다
 		connectPanel = new ConnectPanel(this::connect, this::rankingFromTitle, this::dispose);
 		gamePanel.setOnToLobby(this::backToLobby);
 		lobbyPanel.setOnRanking(() -> showRanking(SCREEN_LOBBY));
@@ -249,7 +248,7 @@ public class GameClient extends JFrame implements MessageListener {
 		case Protocol.RESUME: // 두 명 모두 골랐음 → 창 닫기
 			SwingUtilities.invokeLater(gamePanel::hideLevelUp);
 			break;
-		case Protocol.GAMEOVER: // GAMEOVER|결과,생존시간,처치수,레벨 → 결과 창 (바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
+		case Protocol.GAMEOVER: // GAMEOVER|결과,생존시간,처치수,레벨,ID,처치,피해,ID,처치,피해 → 결과 창 (뒤의 통계는 game-design 6-1. 바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
 			SwingUtilities.invokeLater(() -> gamePanel.showResult(data));
 			break;
 		case Protocol.RANK: // RANK|순위,팀,결과,생존시간,처치수;… (기록이 없으면 RANK|)

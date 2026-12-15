@@ -46,9 +46,9 @@ public class Codes {
 	public static String bossName(int type) {
 		switch (type) {
 		case Protocol.BOSS_DASHER:
-			return "보스 · 대시 검사";
+			return "메타 나이트";
 		case Protocol.BOSS_JUMPER:
-			return "보스 · 점프 대왕";
+			return "디디디 대왕";
 		default:
 			return "보스";
 		}
