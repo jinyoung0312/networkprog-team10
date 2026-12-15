@@ -48,13 +48,12 @@ public class GamePanel extends JPanel {
 	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버의 밤 난이도와 같은 시각)
 	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
 	// 파이어·아이스 (game-design 4-1, 9-4)
-	private static final int FLAME_BASE_WIDTH = 60; // 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 그만큼 세로로 늘린다
+	private static final int FLAME_BASE_WIDTH = 60; // 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 위·아래 절반을 돌려서 넓힌다
 	private static final int FREEZE_BASE_WIDTH = 90; // weapon_6의 부채꼴 폭(도)
 	private static final int FLAME_FLICKER_MS = 120; // 불꽃이 일렁이는 주기
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
-	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함)
-	// (기본, 빠름, 튼튼함, 돌진)
+	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함, 돌진)
 	private static final Color[] MONSTER_COLORS = { new Color(240, 160, 90), new Color(240, 210, 70), new Color(150, 40, 40),
 			new Color(120, 130, 150) };
 
@@ -201,7 +200,7 @@ public class GamePanel extends JPanel {
 		onToLobby = r;
 	}
 
-	// GAMEOVER를 받았을 때 (화면 스레드). data 예: "CLEAR,600,812,19"
+	// GAMEOVER를 받았을 때 (화면 스레드). data 예: "CLEAR,600,812,19,1,500,9000,2,312,6000" (5번째 값부터 통계)
 	public void showResult(String data) {
 		String[] v = data.split(Protocol.SEP_VALUE);
 		if (v.length >= 4) {
@@ -265,7 +264,7 @@ public class GamePanel extends JPanel {
 		g.drawString(title, b.x + (b.width - fm.stringWidth(title)) / 2, b.y + 72);
 		g.setFont(UiFont.of(Font.PLAIN, 15));
 		fm = g.getFontMetrics();
-		String sub = clear ? "10분을 버텨 냈어요" : "두 명 모두 쓰러졌어요";
+		String sub = clear ? limitText() + " 버텨 냈어요" : "두 명 모두 쓰러졌어요";
 		g.setColor(new Color(120, 100, 100));
 		g.drawString(sub, b.x + (b.width - fm.stringWidth(sub)) / 2, b.y + 98);
 
@@ -296,7 +295,6 @@ public class GamePanel extends JPanel {
 		g.drawString(t, r.x + (r.width - fm.stringWidth(t)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 3);
 	}
 
-	// 초 → 분:초
 	// 두 플레이어의 처치 수·가한 피해량을 나란히 (game-design 6-1). 내 줄을 강조하고, 더 큰 값에 ★
 	private void drawResultStats(Graphics2D g, Rectangle b) {
 		java.util.List<int[]> stats = resultStats();
@@ -382,6 +380,7 @@ public class GamePanel extends JPanel {
 		}
 	}
 
+	// 초 → 분:초
 	private static String timeText(String sec) {
 		try {
 			int t = Integer.parseInt(sec.trim());
@@ -389,6 +388,15 @@ public class GamePanel extends JPanel {
 		} catch (NumberFormatException e) {
 			return sec;
 		}
+	}
+
+	// 클리어 문구에 쓰는 제한 시간: 600 → "10분을", 330 → "5분 30초를" (START로 받은 값이라 서버 설정을 바꿔도 맞는다)
+	private String limitText() {
+		int m = timeLimit / 60, sec = timeLimit % 60;
+		if (sec == 0) {
+			return m + "분을";
+		}
+		return (m > 0 ? m + "분 " : "") + sec + "초를";
 	}
 
 	// ----- 레벨업 선택 창 -----
@@ -939,9 +947,8 @@ public class GamePanel extends JPanel {
 		g2.dispose();
 	}
 
-	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
 	// 파이어·아이스: 플레이어 위치에서 '각도' 방향으로 반지름 '거리'(r), 폭 '폭'(도)인 부채꼴 (game-design 9-4)
-	// 그림은 가운데가 플레이어 자리이고 오른쪽(0°)으로 퍼지게 그려져 있어서, 각도만큼 돌리고 폭에 맞춰 세로로 늘린다
+	// 그림은 가운데가 플레이어 자리이고 오른쪽(0°)으로 퍼지게 그려져 있어서, 각도만큼 돌린다. 폭이 그림보다 넓으면 위·아래 절반을 바깥으로 돌려 채운다 (breathLayer)
 	private void drawBreath(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
 		boolean flame = w.type == Protocol.WEAPON_FLAME;
 		int baseWidth = flame ? FLAME_BASE_WIDTH : FREEZE_BASE_WIDTH;
@@ -1006,6 +1013,7 @@ public class GamePanel extends JPanel {
 		return layer;
 	}
 
+	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
 	private boolean offScreen(int sx, int sy, int r) {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
 	}
@@ -1249,6 +1257,8 @@ public class GamePanel extends JPanel {
 		int startY = Math.max(0, (camY / step) * step);
 		int endX = Math.min(mapW, camX + getWidth());
 		int endY = Math.min(mapH, camY + getHeight());
+		java.awt.Shape oldClip = g.getClip();
+		g.clipRect(-camX, -camY, mapW, mapH); // 마지막 칸(256px)이 맵 끝을 넘는 부분은 잘라서, 경계선 밖에는 바닥을 그리지 않는다
 		for (int x = startX; x < endX; x += step) {
 			for (int y = startY; y < endY; y += step) {
 				int sx = x - camX;
@@ -1269,6 +1279,7 @@ public class GamePanel extends JPanel {
 				}
 			}
 		}
+		g.setClip(oldClip);
 		// 맵 경계선
 		g.setColor(new Color(200, 60, 60));
 		g.setStroke(new BasicStroke(3));

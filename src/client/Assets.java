@@ -49,7 +49,6 @@ public class Assets {
 		}
 		loadWalk("boss_1"); // 보스 걷기 프레임 (없으면 도형으로 그림)
 		loadWalk("boss_2");
-		// TODO: (P3) 밤 바닥·weapon_5~6
 	}
 
 	// 걷기 프레임: 이름_walk1.png부터 차례로 읽고, 처음으로 없는 번호에서 멈춘다 (assets/README.md 규칙 6)
