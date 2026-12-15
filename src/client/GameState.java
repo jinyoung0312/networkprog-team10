@@ -37,18 +37,17 @@ public class GameState {
 	public static class MonsterInfo {
 		public int type; // 종류 번호 (Protocol.MONSTER_*)
 		public int x, y;
-		public boolean hit; // 최근 3틱 안에 무기에 맞았으면 true (값이 없으면 false)
-		public boolean frozen; // 아이스에 맞아 얼어 있으면 true (값이 없으면 false)
-		public boolean burned; // 파이어에 맞아 화상 중이면 true (값이 없으면 false)
+		public boolean hit; // 최근에 맞았으면 true (12주차부터 오는 값. 없으면 false)
+		public boolean frozen; // 아이스에 맞아 얼어 있으면 true (P3. 없으면 false)
+		public boolean burned; // 파이어에 맞아 화상 중이면 true (P3. 없으면 false)
 	}
 
 	public static class WeaponInfo {
 		public int type; // 종류 번호 (Protocol.WEAPON_*)
 		public int x, y;
-		// 서버가 판정에 쓰는 크기(px): 투사체·커터·스파크는 반지름, 소드는 범위, 파이어·아이스는 거리
-		public int radius;
-		public int angle; // 방향(도, 0 = 오른쪽, 90 = 아래). 소드·파이어·아이스 (방향이 없는 무기는 0)
-		public int width; // 부채꼴 전체 각도(도). 파이어·아이스만 (값이 없으면 0)
+		public int radius; // 서버가 충돌 판정에 쓰는 반지름. 그릴 때 지름 = 반지름×2
+		public int angle; // 방향(도). 소드 베기 등 (12주차부터 오는 값. 없으면 0)
+		public int width; // 부채꼴 전체 각도(도). 파이어·아이스만 (P3. 없으면 0)
 	}
 
 	public static class PlayerInfo {
@@ -60,8 +59,7 @@ public class GameState {
 		public int revive; // 부활 진행도 0~100
 	}
 
-	// STATE의 데이터 부분을 파싱한다
-	// 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
+	// STATE의 데이터 부분을 파싱한다. 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
 	// 모르는 항목은 건너뛰고, 항목 끝에 모르는 값이 더 붙어 있으면 무시한다
 	public static GameState parse(String data) {
 		GameState s = new GameState();
@@ -93,8 +91,8 @@ public class GameState {
 				m.type = Integer.parseInt(v[1]);
 				m.x = Integer.parseInt(v[2]);
 				m.y = Integer.parseInt(v[3]);
-				m.hit = v.length >= 5 && v[4].equals("1"); // 값이 모자라면 0으로 본다
-				m.frozen = v.length >= 6 && v[5].equals("1");
+				m.hit = v.length >= 5 && v[4].equals("1"); // 피격 값은 12주차부터
+				m.frozen = v.length >= 6 && v[5].equals("1"); // 얼음·화상 값은 P3 (모자라면 0으로 본다)
 				m.burned = v.length >= 7 && v[6].equals("1");
 				s.monsters.add(m);
 			} else if (kind.equals(Protocol.ITEM_WEAPON) && v.length >= 5) {
@@ -103,7 +101,7 @@ public class GameState {
 				w.x = Integer.parseInt(v[2]);
 				w.y = Integer.parseInt(v[3]);
 				w.radius = Integer.parseInt(v[4]);
-				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0;
+				w.angle = (v.length >= 6) ? Integer.parseInt(v[5]) : 0; // 각도 값은 12주차부터
 				w.width = (v.length >= 7) ? Integer.parseInt(v[6]) : 0; // 폭은 파이어·아이스만
 				s.weapons.add(w);
 			} else if (kind.equals(Protocol.ITEM_BOSS) && v.length >= 7) {

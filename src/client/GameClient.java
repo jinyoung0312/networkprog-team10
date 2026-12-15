@@ -3,12 +3,9 @@
 package client;
 
 import java.awt.CardLayout;
-import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -49,8 +46,7 @@ public class GameClient extends JFrame implements MessageListener {
 
 	public GameClient() {
 		super("네트워크프로그래밍 10조");
-		// 랭킹은 서버에 기록이 있다
-		// 타이틀에서는 잠깐 접속해 RANK만 받아 오고(rankingFromTitle), 로비에서는 지금 연결로 받는다
+		// 랭킹은 서버에 기록이 있다. 타이틀에서는 잠깐 접속해 RANK만 받아 오고(rankingFromTitle), 로비에서는 지금 연결로 받는다
 		connectPanel = new ConnectPanel(this::connect, this::rankingFromTitle, this::dispose);
 		gamePanel.setOnToLobby(this::backToLobby);
 		lobbyPanel.setOnRanking(() -> showRanking(SCREEN_LOBBY));
@@ -60,7 +56,7 @@ public class GameClient extends JFrame implements MessageListener {
 		root.add(rankingPanel, SCREEN_RANKING);
 		setContentPane(root);
 
-		root.setPreferredSize(new Dimension(WIDTH, HEIGHT));
+		root.setPreferredSize(new java.awt.Dimension(WIDTH, HEIGHT));
 		pack(); // 창 테두리를 뺀 안쪽이 WIDTH×HEIGHT가 되게
 		setLocationByPlatform(true); // 두 개를 띄워도 겹치지 않게
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -83,7 +79,7 @@ public class GameClient extends JFrame implements MessageListener {
 	// 타이틀의 랭킹 버튼: 게임 참가(JOIN) 없이 서버에 잠깐 접속해 RANK_REQ만 보내고, RANK를 받으면 끊는다
 	// 게임용 연결(conn)과는 따로 만든다. 답이 RANK_WAIT_MS 안에 없으면 못 불러온 것으로 본다
 	private static final int RANK_WAIT_MS = 3000;
-	private int rankTicket = 0; // 랭킹을 다시 열면 늘린다. 이전 요청의 늦은 답은 무시하기 위해 (EDT에서만 읽고 씀)
+	private int rankTicket = 0; // 랭킹을 다시 열면 늘린다. 예전 요청의 늦은 답은 무시하기 위해 (EDT에서만 읽고 씀)
 
 	private void rankingFromTitle(String host) {
 		int ticket = ++rankTicket;
@@ -96,9 +92,9 @@ public class GameClient extends JFrame implements MessageListener {
 
 		new Thread(() -> {
 			ServerConnection c = new ServerConnection();
-			AtomicBoolean done = new AtomicBoolean(false);
+			java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
 			// 결과를 화면에 한 번만 반영하고 연결을 닫는다
-			BiConsumer<String, String> finish = (title, sub) -> {
+			java.util.function.BiConsumer<String, String> finish = (title, sub) -> {
 				if (!done.compareAndSet(false, true)) {
 					return;
 				}
@@ -122,8 +118,7 @@ public class GameClient extends JFrame implements MessageListener {
 									}
 								});
 							}
-						} else if (type.equals(Protocol.JOIN_FAIL)) {
-							// 연결이 너무 많으면(참가 2 + 랭킹 2를 넘으면) 서버가 접속 단계에서 거절한다
+						} else if (type.equals(Protocol.JOIN_FAIL)) { // 연결이 너무 많으면(참가 2 + 랭킹 2를 넘으면) 서버가 접속 단계에서 거절한다
 							finish.accept("서버에 자리가 없어요", "접속한 사람이 많아요. 잠시 뒤 다시 눌러 주세요");
 						}
 					}
@@ -201,8 +196,7 @@ public class GameClient extends JFrame implements MessageListener {
 			SwingUtilities.invokeLater(() -> lobbyPanel.update(ls));
 			break;
 		}
-		case Protocol.PARTNER_LEFT:
-			// 상대가 나감 → 안내를 띄우고 로비로 (서버는 게임을 이미 멈췄고, 이어서 LOBBY를 보낸다)
+		case Protocol.PARTNER_LEFT: // 상대가 나감 → 안내를 띄우고 로비로 (서버는 게임을 이미 멈췄고, 이어서 LOBBY를 보낸다)
 			SwingUtilities.invokeLater(() -> {
 				// 게임 중(레벨업 창 포함)이었으면 로비로. 로비·랭킹 화면이면 그대로
 				// 결과 창을 보고 있었으면 결과는 끝까지 볼 수 있게 그대로 둔다 (서버는 GAMEOVER 때 이미 로비 상태)
@@ -213,8 +207,7 @@ public class GameClient extends JFrame implements MessageListener {
 				if (gamePanel.isShowingResult()) {
 					gamePanel.setPartnerLeft(); // 결과 창 아래에도 알린다
 				}
-				// 안내는 로비로 돌린 뒤에 띄운다
-				// backToLobby가 게임 전에 받은(상대가 아직 있는) LOBBY로 화면을 갱신하면서
+				// 안내는 로비로 돌린 뒤에 띄운다. backToLobby가 아직 상대가 있는 예전 LOBBY로 화면을 갱신하면서
 				// "새 상대가 들어왔다"고 보고 안내를 지우는 일이 없게
 				lobbyPanel.showNotice("상대방이 연결을 종료하였습니다");
 			});
@@ -223,8 +216,7 @@ public class GameClient extends JFrame implements MessageListener {
 			SwingUtilities.invokeLater(() -> lobbyPanel.onReadyFail(data.trim()));
 			break;
 		case Protocol.JOIN_FAIL: {
-			String msg = data.equals(Protocol.FAIL_FULL) ? "이미 두 명이 접속해 있습니다"
-					: "참가할 수 없습니다 (" + data + ")";
+			String msg = data.equals(Protocol.FAIL_FULL) ? "이미 두 명이 접속해 있습니다" : "참가할 수 없습니다 (" + data + ")";
 			disconnect();
 			SwingUtilities.invokeLater(() -> {
 				connectPanel.setStatus(msg);
@@ -248,8 +240,7 @@ public class GameClient extends JFrame implements MessageListener {
 			});
 			break;
 		}
-		case Protocol.LEVELUP: {
-			// LEVELUP|레벨,후보1,후보2,후보3[,레벨1,레벨2,레벨3[,종류[,제한시간]]] → 레벨업(보물상자) 선택 창
+		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3[,레벨1,레벨2,레벨3[,종류[,제한시간]]] → 레벨업(보물상자) 선택 창
 			String[] v = data.split(Protocol.SEP_VALUE);
 			if (v.length >= 4) {
 				int level = Integer.parseInt(v[0].trim());
@@ -260,8 +251,7 @@ public class GameClient extends JFrame implements MessageListener {
 							Integer.parseInt(v[6].trim()) };
 				}
 				boolean isChest = v.length >= 8 && Integer.parseInt(v[7].trim()) == Protocol.PICK_CHEST;
-				// 고를 수 있는 시간(초). 없으면 0 = 표시 안 함
-				int pickSec = (v.length >= 9) ? Integer.parseInt(v[8].trim()) : 0;
+				int pickSec = (v.length >= 9) ? Integer.parseInt(v[8].trim()) : 0; // 고를 수 있는 시간(초). 없으면 0 = 표시 안 함
 				int[] lv = levels;
 				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands, lv, isChest, pickSec));
 			}
@@ -270,9 +260,7 @@ public class GameClient extends JFrame implements MessageListener {
 		case Protocol.RESUME: // 두 명 모두 골랐음 → 창 닫기
 			SwingUtilities.invokeLater(gamePanel::hideLevelUp);
 			break;
-		case Protocol.GAMEOVER:
-			// GAMEOVER|결과,생존시간,처치수,레벨,ID,처치,피해,ID,처치,피해 → 결과 창
-			// (뒤의 통계는 docs/game-design.md 6-1. 바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
+		case Protocol.GAMEOVER: // GAMEOVER|결과,생존시간,처치수,레벨,ID,처치,피해,ID,처치,피해 → 결과 창 (뒤의 통계는 game-design 6-1. 바로 뒤에 LOBBY가 와서 로비는 미리 갱신된다)
 			SwingUtilities.invokeLater(() -> gamePanel.showResult(data));
 			break;
 		case Protocol.RANK: // RANK|순위,팀,결과,생존시간,처치수;… (기록이 없으면 RANK|)

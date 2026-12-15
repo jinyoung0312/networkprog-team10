@@ -102,8 +102,7 @@ public class RankingStore {
 					insertSorted(r);
 				}
 			}
-			String skipped = bad > 0 ? " (형식이 틀린 줄 " + bad + "개 건너뜀)" : "";
-			System.out.println("랭킹 기록 " + records.size() + "개 읽음" + skipped);
+			System.out.println("랭킹 기록 " + records.size() + "개 읽음" + (bad > 0 ? " (형식이 틀린 줄 " + bad + "개 건너뜀)" : ""));
 		} catch (IOException e) {
 			System.out.println("랭킹 파일 읽기 실패: " + e.getMessage());
 		}
