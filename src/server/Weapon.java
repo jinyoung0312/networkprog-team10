@@ -61,12 +61,12 @@ public class Weapon {
 		case Protocol.WEAPON_AREA:
 			baseInterval = 15; // 0.5초마다
 			baseDamage = 3;
-			radius = 60; // 커비 주변 원
+			radius = 60; // 플레이어 주변 원
 			break;
 		case Protocol.WEAPON_SLASH:
 			baseInterval = 36; // 1.2초마다
 			baseDamage = 10;
-			radius = 80; // 커비 중심에서 80px 안
+			radius = 80; // 플레이어 중심에서 80px 안
 			break;
 		case Protocol.WEAPON_FLAME:
 			baseInterval = 60; // 뿜기 시작한 때부터 2초마다
