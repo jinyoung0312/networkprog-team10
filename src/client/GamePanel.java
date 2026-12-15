@@ -32,7 +32,10 @@ public class GamePanel extends JPanel {
 
 	// 화면에 그리는 크기. 서버 충돌 판정과 같은 common 상수를 써서 화면과 판정이 맞게 한다
 	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
-	private static final int HIT_FLASH_MS = 250; // 피격 효과 표시 시간
+	private static final int HIT_FLASH_MS = 250; // 내가 맞았을 때 화면 테두리를 빨갛게 하는 시간
+	private static final int PLAYER_FLASH_MS = 500; // 플레이어 피격 깜빡임 시간 (맞은 뒤 무적 0.5초와 같음, game-design 9-3)
+	private static final int PLAYER_FLASH_STEP_MS = 100; // 하얀 실루엣과 원래 그림을 0.1초씩 번갈아 그린다
+	private static final int FLY_LIFT = 6; // 브론토 버트(빠름)는 그림만 이만큼 띄우고 그림자는 바닥에 둔다 (9-2)
 	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
@@ -91,7 +94,7 @@ public class GamePanel extends JPanel {
 	private final java.util.Map<String, Long> slashStart = new java.util.HashMap<>();
 
 	// 결과 창 (GAMEOVER). null이면 닫혀 있음. 화면 스레드에서만 쓴다
-	private String[] result = null; // {결과, 생존시간, 처치수, 레벨}
+	private String[] result = null; // GAMEOVER 값 {결과, 생존시간, 처치수, 레벨, (통계) ID, 처치수, 피해량, …}
 	private Runnable onToLobby = () -> { };
 
 	// 레벨업 선택 창 (화면 스레드에서만 읽고 쓴다)
@@ -636,7 +639,16 @@ public class GamePanel extends JPanel {
 		return Assets.player(code);
 	}
 
-	// 이 플레이어가 방금 맞았는지 (피격 효과를 그릴지)
+	// 맞은 뒤 PLAYER_FLASH_MS 동안, 지금이 하얀 실루엣을 그릴 차례인지 (0.1초씩 번갈아)
+	private boolean flashWhite(int id) {
+		if (id <= 0 || id >= hitTime.length) {
+			return false;
+		}
+		long t = System.currentTimeMillis() - hitTime[id];
+		return t < PLAYER_FLASH_MS && (t / PLAYER_FLASH_STEP_MS) % 2 == 0;
+	}
+
+	// 내가 방금 맞았는지 (화면 테두리를 빨갛게 할지)
 	private boolean isHit(int id) {
 		return id > 0 && id < hitTime.length && System.currentTimeMillis() - hitTime[id] < HIT_FLASH_MS;
 	}
@@ -1013,6 +1025,13 @@ public class GamePanel extends JPanel {
 		return layer;
 	}
 
+	// 발밑 그림자: 가로 = 지름 × 0.8, 세로 = 지름 × 0.25, 그림 아래쪽 끝에 걸치게 (game-design 9-2. 보스는 drawBoss가 따로 그린다)
+	private static void drawShadow(Graphics2D g, int sx, int sy, int r) {
+		int w = (int) (r * 2 * 0.8), h = Math.max(3, (int) (r * 2 * 0.25));
+		g.setColor(new Color(0, 0, 0, 90));
+		g.fillOval(sx - w / 2, sy + r - h / 2 - 2, w, h);
+	}
+
 	// 화면 밖이면 그리지 않는다 (몬스터가 최대 150마리라 보이는 것만 그림)
 	private boolean offScreen(int sx, int sy, int r) {
 		return sx + r < 0 || sy + r < 0 || sx - r > getWidth() || sy - r > getHeight();
@@ -1133,6 +1152,10 @@ public class GamePanel extends JPanel {
 		int sy = m.y - camY;
 		if (offScreen(sx, sy, r)) {
 			return;
+		}
+		drawShadow(g, sx, sy, r); // 발밑 그림자 (9-2)
+		if (m.type == Protocol.MONSTER_FAST) {
+			sy -= FLY_LIFT; // 날아다니는 브론토 버트는 그림만 띄워서 떠 있는 느낌을 낸다
 		}
 		BufferedImage img = monsterImage(m, index);
 		if (img != null) {
@@ -1305,7 +1328,14 @@ public class GamePanel extends JPanel {
 				g.fillRect(sx - 5, sy - 4, 11, 3);
 			}
 		}
+		if (!p.down) {
+			drawShadow(g, sx, sy, half); // 발밑 그림자 (무덤에는 그리지 않는다)
+		}
+		boolean white = !p.down && flashWhite(p.id); // 맞은 뒤 0.5초 동안 하얀 실루엣과 번갈아 (9-3)
 		BufferedImage img = p.down ? null : playerImage(p, code);
+		if (img != null && white) {
+			img = Assets.white(img);
+		}
 		if (p.down) {
 			// 무덤은 위에서 그렸다
 		} else if (img != null) {
@@ -1315,7 +1345,7 @@ public class GamePanel extends JPanel {
 				g.drawImage(img, sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE, null);
 			}
 		} else {
-			g.setColor(Codes.colorOf(code));
+			g.setColor(white ? Color.WHITE : Codes.colorOf(code)); // 그림이 없으면 흰 도형으로 깜빡임
 			g.fillOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
 			g.setColor(new Color(255, 255, 255, 120)); // 검정 커비도 바닥과 구분되게 테두리
 			g.drawOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
@@ -1323,10 +1353,6 @@ public class GamePanel extends JPanel {
 			int eyeX = p.faceLeft ? sx - 8 : sx + 4;
 			g.setColor(Color.WHITE);
 			g.fillOval(eyeX, sy - 6, 5, 7);
-		}
-		if (!p.down && isHit(p.id)) { // 방금 맞았으면 빨갛게 덧칠
-			g.setColor(new Color(255, 40, 40, 140));
-			g.fillOval(sx - half, sy - half, PLAYER_SIZE, PLAYER_SIZE);
 		}
 		if (isMe) { // 내 캐릭터 표시
 			g.setColor(Color.WHITE);
