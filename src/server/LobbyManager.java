@@ -17,7 +17,7 @@ import server.GameServer.UserService;
 //  바로 돌아오므로 그 걱정이 없다.) startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다.
 public class LobbyManager {
 
-	// 고를 수 있는 색(캐릭터 코드)과 시작 무기
+	// 고를 수 있는 색(캐릭터 코드)과 시작 무기. 로비 화면 client/LobbyPanel의 COLORS·WEAPONS와 같은 목록으로 둔다
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
 	// 파이어·아이스(5·6)는 P3. 게임 쪽은 5·6으로도 시작할 수 있다
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,

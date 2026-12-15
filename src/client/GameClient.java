@@ -198,8 +198,14 @@ public class GameClient extends JFrame implements MessageListener {
 		}
 		case Protocol.PARTNER_LEFT: // 상대가 나감 → 안내를 띄우고 로비로 (서버는 게임을 이미 멈췄고, 이어서 LOBBY를 보낸다)
 			SwingUtilities.invokeLater(() -> {
-				if (gamePanel.isShowing()) { // 게임 중(레벨업 창·결과 창 포함)이었으면 로비로. 로비·랭킹 화면이면 그대로
+				// 게임 중(레벨업 창 포함)이었으면 로비로. 로비·랭킹 화면이면 그대로
+				// 결과 창을 보고 있었으면 결과는 끝까지 볼 수 있게 그대로 둔다 (서버는 GAMEOVER 때 이미 로비 상태)
+				// "로비로"를 누르면 로비 아래 안내 줄에 같은 안내가 보인다
+				if (gamePanel.isShowing() && !gamePanel.isShowingResult()) {
 					backToLobby();
+				}
+				if (gamePanel.isShowingResult()) {
+					gamePanel.setPartnerLeft(); // 결과 창 아래에도 알린다
 				}
 				// 안내는 로비로 돌린 뒤에 띄운다. backToLobby가 아직 상대가 있는 예전 LOBBY로 화면을 갱신하면서
 				// "새 상대가 들어왔다"고 보고 안내를 지우는 일이 없게
@@ -225,13 +231,16 @@ public class GameClient extends JFrame implements MessageListener {
 			int timeLimit = (v.length >= 3) ? Integer.parseInt(v[2].trim()) : 600;
 			ServerConnection c = conn;
 			LobbyState ls = lastLobby; // STATE에는 색이 없어서, 시작 직전 마지막 LOBBY의 색으로 그린다
+			// 지난 판의 화면 상태는 여기(수신 스레드)에서 비운다. 바로 뒤에 오는 STATE도 이 스레드가 넣으므로
+			// 화면 스레드의 startGame()이 늦게 돌아도 새 판의 첫 STATE를 지우지 않는다
+			gamePanel.clearState();
 			SwingUtilities.invokeLater(() -> {
 				cards.show(root, SCREEN_GAME);
 				gamePanel.startGame(c, myId, mapW, mapH, timeLimit, ls);
 			});
 			break;
 		}
-		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3[,레벨1,레벨2,레벨3[,종류]] → 레벨업(보물상자) 선택 창
+		case Protocol.LEVELUP: { // LEVELUP|레벨,후보1,후보2,후보3[,레벨1,레벨2,레벨3[,종류[,제한시간]]] → 레벨업(보물상자) 선택 창
 			String[] v = data.split(Protocol.SEP_VALUE);
 			if (v.length >= 4) {
 				int level = Integer.parseInt(v[0].trim());
@@ -242,8 +251,9 @@ public class GameClient extends JFrame implements MessageListener {
 							Integer.parseInt(v[6].trim()) };
 				}
 				boolean isChest = v.length >= 8 && Integer.parseInt(v[7].trim()) == Protocol.PICK_CHEST;
+				int pickSec = (v.length >= 9) ? Integer.parseInt(v[8].trim()) : 0; // 고를 수 있는 시간(초). 없으면 0 = 표시 안 함
 				int[] lv = levels;
-				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands, lv, isChest));
+				SwingUtilities.invokeLater(() -> gamePanel.showLevelUp(level, cands, lv, isChest, pickSec));
 			}
 			break;
 		}
