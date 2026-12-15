@@ -32,7 +32,7 @@ public class Protocol {
 	public static final String START = "START"; // 게임 시작 (서버 → 모두)
 	public static final String INPUT = "INPUT"; // 이동 방향 (클라이언트 → 서버)
 	public static final String STATE = "STATE"; // 게임 상태 (서버 → 모두)
-	public static final String LEVELUP = "LEVELUP"; // 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류 (서버 → 각 플레이어)
+	public static final String LEVELUP = "LEVELUP"; // 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류,제한시간(초) (서버 → 각 플레이어)
 	public static final String SELECT = "SELECT"; // 고른 후보 번호 1~3 (클라이언트 → 서버)
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
 	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨,(P3 통계) ID,처치수,피해량,ID,처치수,피해량 (서버 → 모두)

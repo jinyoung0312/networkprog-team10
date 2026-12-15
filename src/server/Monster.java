@@ -234,8 +234,8 @@ public class Monster {
 
 	// 몸이 맵 밖으로 나가지 않게 위치를 맞춘다 (보스는 Boss.moveToward가 따로 맞춘다)
 	private void keepInMap() {
-		x = Math.max(radius, Math.min(GameLoop.MAP_W - radius, x));
-		y = Math.max(radius, Math.min(GameLoop.MAP_H - radius, y));
+		x = GameLoop.clampToMap(x, radius, GameLoop.MAP_W);
+		y = GameLoop.clampToMap(y, radius, GameLoop.MAP_H);
 	}
 
 	// 목표 쪽으로 곧장 step만큼 (목표를 지나치지 않게)

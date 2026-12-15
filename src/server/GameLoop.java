@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Random;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import common.Protocol;
 
@@ -61,6 +63,11 @@ public class GameLoop extends Thread {
 	private final Object selectLock = new Object();
 	private final String[][] candidates; // 플레이어별 이번 후보 3개. null이면 레벨업 중이 아님
 	private final int[] selected; // 플레이어별 고른 번호 1~3. 0이면 아직 안 고름
+	// 레벨업 선택 제한 시간: 한 명이 고르지 않고 자리를 비워도 게임이 계속 멈춰 있지 않게 한다 (docs/game-design.md 6장)
+	// 시간이 지나면 아직 고르지 않은 사람의 후보 3개 중 하나를 무작위로 고른다 (TFT 증강 선택과 같은 방식)
+	public static final int PICK_TIMEOUT_SEC = 30;
+	private static final int PICK_TIMEOUT_TICKS = PICK_TIMEOUT_SEC * 1000 / Protocol.TICK_MS;
+	private int pickTicks = 0; // 레벨업 창을 연 뒤 지난 틱 (게임 루프 스레드에서만 쓴다)
 	private volatile boolean running = true;
 	// 한 틱 계산 중 예상하지 못한 오류가 이만큼(1초) 연달아 나면 게임을 끝낸다 (멈춘 채로 남아 새 게임을 못 시작하는 일이 없게)
 	private static final int MAX_ERROR_TICKS = 30;
@@ -373,6 +380,7 @@ public class GameLoop extends Thread {
 			return;
 		}
 		paused = true;
+		pickTicks = 0;
 		String[][] sent = new String[players.length][];
 		synchronized (selectLock) {
 			for (int i = 0; i < players.length; i++) {
@@ -384,7 +392,8 @@ public class GameLoop extends Thread {
 		System.out.println((pick == Protocol.PICK_CHEST ? "보물상자: Lv " : "레벨업: ") + level + " (게임 일시정지)");
 		String v = Protocol.SEP_VALUE;
 		for (int i = 0; i < players.length; i++) {
-			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류 (레벨1~3은 후보별 지금 레벨(game-design 5-1), 종류는 레벨업/보물상자)
+			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류,제한시간
+			// (레벨1~3은 후보별 지금 레벨(game-design 5-1), 종류는 레벨업/보물상자, 제한시간은 고를 수 있는 시간(초))
 			StringBuilder msg = new StringBuilder(Protocol.LEVELUP + Protocol.SEP_TYPE + level);
 			for (String c : sent[i]) {
 				msg.append(v).append(c);
@@ -392,7 +401,7 @@ public class GameLoop extends Thread {
 			for (String c : sent[i]) {
 				msg.append(v).append(players[i].upgradeLevel(c)); // Player는 게임 루프 스레드에서만 바뀌므로 여기서 읽어도 된다
 			}
-			msg.append(v).append(pick);
+			msg.append(v).append(pick).append(v).append(PICK_TIMEOUT_SEC);
 			server.writeToPlayer(players[i].getId(), msg.toString());
 		}
 	}
@@ -409,13 +418,20 @@ public class GameLoop extends Thread {
 	}
 
 	// 레벨업 선택 중에 매 틱 부른다. 두 명 모두 골랐으면 업그레이드를 적용하고 RESUME을 보낸 뒤 게임을 재개한다
+	// 제한 시간이 지나면 아직 고르지 않은 사람 대신 후보 하나를 무작위로 고른다
 	private void resumeIfAllSelected() {
 		String[] chosen = new String[players.length];
+		boolean timeUp = ++pickTicks >= PICK_TIMEOUT_TICKS;
 		synchronized (selectLock) {
 			for (int i = 0; i < players.length; i++) {
-				if (selected[i] == 0) {
+				if (selected[i] != 0) {
+					continue;
+				}
+				if (!timeUp) {
 					return; // 아직 안 고른 사람이 있다
 				}
+				selected[i] = random.nextInt(candidates[i].length) + 1;
+				System.out.println("선택 시간 초과: ID " + players[i].getId() + " 후보 " + selected[i] + "번 자동 선택");
 			}
 			for (int i = 0; i < players.length; i++) {
 				chosen[i] = candidates[i][selected[i] - 1];
@@ -446,6 +462,11 @@ public class GameLoop extends Thread {
 			by.addStats(dealt, dead);
 		}
 		return dead;
+	}
+
+	// 반지름 r인 몸이 맵(0~mapSize) 밖으로 나가지 않는 좌표로 맞춘다. 몬스터·보스 이동과 생성 위치에 쓴다
+	public static double clampToMap(double v, int r, int mapSize) {
+		return Math.max(r, Math.min(mapSize - r, v));
 	}
 
 	// 두 원(중심, 반지름)이 겹치는지. 충돌 판정은 모두 이것으로 한다
@@ -559,11 +580,22 @@ public class GameLoop extends Thread {
 	private void spark(Player p, Weapon w) {
 		w.startCooldown();
 		int r = w.getRadius();
-		int damage = w.getDamage();
+		hitAll(m -> touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()), w.getDamage(), p, null);
+	}
+
+	// target에 해당하는 몬스터 모두에게 피해를 준다. 처치한 몬스터는 목록에서 빼고 처치 처리(보석·보물상자)를 한다
+	// beforeHit: 피해를 주기 직전에 몬스터마다 할 일 (화상·얼림, 부메랑이 맞힌 몬스터 기억 등. 없으면 null)
+	private void hitAll(Predicate<Monster> target, int damage, Player by, Consumer<Monster> beforeHit) {
 		Iterator<Monster> it = monsters.iterator();
 		while (it.hasNext()) {
 			Monster m = it.next();
-			if (touching(p.getX(), p.getY(), r, m.getX(), m.getY(), m.getRadius()) && hit(m, damage, p)) {
+			if (!target.test(m)) {
+				continue;
+			}
+			if (beforeHit != null) {
+				beforeHit.accept(m);
+			}
+			if (hit(m, damage, by)) {
 				it.remove();
 				onMonsterKilled(m);
 			}
@@ -578,18 +610,8 @@ public class GameLoop extends Thread {
 	// 부메랑은 관통한다. 닿은 몬스터 모두에게 피해를 주되, 같은 몬스터는 가는 길·오는 길에 한 번씩만
 	private void checkBoomerangHits() {
 		for (Boomerang b : boomerangs) {
-			Iterator<Monster> it = monsters.iterator();
-			while (it.hasNext()) {
-				Monster m = it.next();
-				if (!b.canHit(m) || !touching(b.getX(), b.getY(), b.getRadius(), m.getX(), m.getY(), m.getRadius())) {
-					continue;
-				}
-				b.onHit(m);
-				if (hit(m, b.getDamage(), b.getOwner())) {
-					it.remove();
-					onMonsterKilled(m);
-				}
-			}
+			hitAll(m -> b.canHit(m) && touching(b.getX(), b.getY(), b.getRadius(), m.getX(), m.getY(), m.getRadius()),
+					b.getDamage(), b.getOwner(), b::onHit);
 		}
 	}
 
@@ -603,23 +625,9 @@ public class GameLoop extends Thread {
 		w.startCooldown();
 		int r = w.getRadius();
 		boolean full = w.isFullCircle();
-		int damage = w.getDamage();
-		Iterator<Monster> it = monsters.iterator();
-		while (it.hasNext()) {
-			Monster m = it.next();
-			if (!touching(px, py, r, m.getX(), m.getY(), m.getRadius())) {
-				continue;
-			}
-			// 앞쪽 반원: 몬스터 쪽 벡터와 벤 방향의 내적이 0 이상이면 좌우 90° 안
-			double front = (m.getX() - px) * dirX + (m.getY() - py) * dirY;
-			if (!full && front < 0) {
-				continue;
-			}
-			if (hit(m, damage, p)) {
-				it.remove();
-				onMonsterKilled(m);
-			}
-		}
+		// 앞쪽 반원: 몬스터 쪽 벡터와 벤 방향의 내적이 0 이상이면 좌우 90° 안
+		hitAll(m -> touching(px, py, r, m.getX(), m.getY(), m.getRadius())
+				&& (full || (m.getX() - px) * dirX + (m.getY() - py) * dirY >= 0), w.getDamage(), p, null);
 		slashes.add(new Slash(p, r, angleOf(dirX, dirY), full));
 	}
 
@@ -659,22 +667,13 @@ public class GameLoop extends Thread {
 
 	// 부채꼴 안의 몬스터 모두에게 피해. 파이어는 화상, 아이스는 얼림(보스는 느려짐)도 함께
 	private void hitBreath(Breath b) {
-		Iterator<Monster> it = monsters.iterator();
-		while (it.hasNext()) {
-			Monster m = it.next();
-			if (!b.covers(m)) {
-				continue;
-			}
+		hitAll(b::covers, b.getDamage(), b.getOwner(), m -> {
 			if (b.isFlame()) {
 				m.burn(b.getBurnDamage(), b.getOwner());
 			} else {
 				m.freeze(b.getFreezeTicks());
 			}
-			if (hit(m, b.getDamage(), b.getOwner())) {
-				it.remove();
-				onMonsterKilled(m);
-			}
-		}
+		});
 	}
 
 	// (x, y)에서 range 안에 있는 몬스터를 가까운 순서로 최대 count마리. 없으면 빈 목록
@@ -750,8 +749,8 @@ public class GameLoop extends Thread {
 			double x = target.getX() + Math.cos(angle) * SPAWN_DIST;
 			double y = target.getY() + Math.sin(angle) * SPAWN_DIST;
 			// 맵 밖이면 맵 가장자리로 당긴다 (가장자리에 붙어 있으면 화면 안에 생길 수도 있다)
-			x = Math.max(r, Math.min(MAP_W - r, x));
-			y = Math.max(r, Math.min(MAP_H - r, y));
+			x = clampToMap(x, r, MAP_W);
+			y = clampToMap(y, r, MAP_H);
 			monsters.add(new Monster(type, x, y, hpScale, random.nextInt(Monster.WAVE_PERIOD_TICKS)));
 		}
 	}
@@ -769,8 +768,8 @@ public class GameLoop extends Thread {
 			bossSpawned[i] = true;
 			int r = Protocol.bossRadius(BOSS_TYPES[i]);
 			double angle = random.nextDouble() * Math.PI * 2;
-			double x = Math.max(r, Math.min(MAP_W - r, target.getX() + Math.cos(angle) * SPAWN_DIST));
-			double y = Math.max(r, Math.min(MAP_H - r, target.getY() + Math.sin(angle) * SPAWN_DIST));
+			double x = clampToMap(target.getX() + Math.cos(angle) * SPAWN_DIST, r, MAP_W);
+			double y = clampToMap(target.getY() + Math.sin(angle) * SPAWN_DIST, r, MAP_H);
 			monsters.add(new Boss(BOSS_TYPES[i], x, y));
 			System.out.println("보스 등장: 종류 " + BOSS_TYPES[i]);
 		}

@@ -106,8 +106,7 @@ public class Boss extends Monster {
 
 	// 보스 몸이 맵 밖으로 나가지 않는 좌표로 맞춘다
 	private double clamp(double v, int mapSize) {
-		int r = getRadius();
-		return Math.max(r, Math.min(mapSize - r, v));
+		return GameLoop.clampToMap(v, getRadius(), mapSize);
 	}
 
 	// 보스 1: 쫓아오다가 대시. 대시 방향은 대시를 시작한 순간의 플레이어 쪽

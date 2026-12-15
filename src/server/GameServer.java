@@ -35,6 +35,9 @@ public class GameServer {
 	private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우)
 	private RankingStore ranking = new RankingStore(); // 기록 저장·랭킹 조회 (채민우)
 	private volatile GameLoop game = null; // 진행 중인 게임 (게임 중이 아니면 null)
+	// 게임을 시작할 때의 닉네임 (인덱스 = 플레이어 ID 1, 2). 기록 저장에 쓴다
+	// 끝나는 순간 한 명이 나가도 그 사람의 닉네임이 기록에서 빠지지 않게, 끝날 때가 아니라 시작할 때 읽어 둔다
+	private volatile String[] gameNames = { "", "", "" };
 
 	public static void main(String[] args) {
 		GameServer server = new GameServer();
@@ -119,6 +122,7 @@ public class GameServer {
 		for (int i = 0; i < count; i++) {
 			weapons[i] = lobby.getWeapon(ids[i]);
 		}
+		gameNames = new String[] { "", userName(1), userName(2) };
 		game = new GameLoop(this, ids, weapons);
 		// START|맵너비,맵높이,제한시간
 		WriteAll(Protocol.START + Protocol.SEP_TYPE + GameLoop.MAP_W + Protocol.SEP_VALUE + GameLoop.MAP_H
@@ -135,9 +139,10 @@ public class GameServer {
 		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level + v + stats;
 		System.out.println("게임 종료: " + msg);
 		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨,ID,처치수,피해량,ID,처치수,피해량
-		// 닉네임은 로비로 돌아가기 전에 읽어 둔다 (준비를 푼 뒤 바로 나가거나 닉네임을 바꿀 수 있어서)
-		String name1 = userName(1);
-		String name2 = userName(2);
+		// 닉네임은 게임을 시작할 때 읽어 둔 값을 쓴다 (끝나는 순간 나갔거나, 로비로 돌아가 닉네임을 바꿨어도 그 판의 이름으로)
+		String[] names = gameNames;
+		String name1 = names[1];
+		String name2 = names[2];
 		// 준비 해제를 기록 저장보다 먼저: 저장이 느려도 준비가 1로 남아 한 명만 준비해서 시작되는 일이 없게
 		lobby.onGameEnd(); // 두 명의 준비를 0으로 되돌리고 LOBBY 전송
 		ranking.addRecord(name1, name2, result, timeSec, kills, level); // 기록 파일에 저장
