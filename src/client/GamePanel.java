@@ -2,14 +2,18 @@
 
 package client;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
@@ -17,6 +21,13 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -91,7 +102,7 @@ public class GamePanel extends JPanel {
 	private final Timer repaintTimer = new Timer(16, e -> repaint()); // 약 60fps로 다시 그리기
 
 	// 소드 베기: 각도별로 처음 보인 시각 (그 뒤 0.2초 동안 흐려지게). 화면 스레드에서만 쓴다
-	private final java.util.Map<String, Long> slashStart = new java.util.HashMap<>();
+	private final Map<String, Long> slashStart = new HashMap<>();
 
 	// 결과 창 (GAMEOVER). null이면 닫혀 있음. 화면 스레드에서만 쓴다
 	private String[] result = null; // GAMEOVER 값 {결과, 생존시간, 처치수, 레벨, (통계) ID, 처치수, 피해량, …}
@@ -182,9 +193,9 @@ public class GamePanel extends JPanel {
 		choices = null;
 		chosen = 0;
 		slashStart.clear();
-		java.util.Arrays.fill(bossHitTime, 0);
-		java.util.Arrays.fill(bossJumpStart, 0);
-		java.util.Arrays.fill(bossLandStart, 0);
+		Arrays.fill(bossHitTime, 0);
+		Arrays.fill(bossJumpStart, 0);
+		Arrays.fill(bossLandStart, 0);
 		up = down = left = right = false;
 		lastDx = lastDy = 0;
 		repaintTimer.start();
@@ -237,9 +248,9 @@ public class GamePanel extends JPanel {
 		repaint();
 	}
 
-	// 결과 창 통계: GAMEOVER 5번째 값부터 플레이어 ID 순서로 {ID, 처치 수, 피해량}. 없으면(예전 서버) 빈 목록
-	private java.util.List<int[]> resultStats() {
-		java.util.List<int[]> list = new java.util.ArrayList<>();
+	// 결과 창 통계: GAMEOVER 5번째 값부터 플레이어 ID 순서로 {ID, 처치 수, 피해량}. 통계 값이 없으면 빈 목록
+	private List<int[]> resultStats() {
+		List<int[]> list = new ArrayList<>();
 		String[] v = result;
 		if (v == null) {
 			return list;
@@ -330,7 +341,7 @@ public class GamePanel extends JPanel {
 
 	// 두 플레이어의 처치 수·가한 피해량을 나란히 (game-design 6-1). 내 줄을 강조하고, 더 큰 값에 ★
 	private void drawResultStats(Graphics2D g, Rectangle b) {
-		java.util.List<int[]> stats = resultStats();
+		List<int[]> stats = resultStats();
 		if (stats.isEmpty()) {
 			return;
 		}
@@ -601,8 +612,8 @@ public class GamePanel extends JPanel {
 	}
 
 	// 글자를 폭에 맞게 여러 줄로 (띄어쓰기 기준)
-	private static java.util.List<String> wrap(String text, FontMetrics fm, int width) {
-		java.util.List<String> lines = new java.util.ArrayList<>();
+	private static List<String> wrap(String text, FontMetrics fm, int width) {
+		List<String> lines = new ArrayList<>();
 		String line = "";
 		for (String word : text.split(" ")) {
 			String t = line.isEmpty() ? word : line + " " + word;
@@ -916,7 +927,7 @@ public class GamePanel extends JPanel {
 		Graphics2D g2 = (Graphics2D) g.create();
 		g2.translate(ax, ay);
 		g2.rotate(angle);
-		java.awt.Polygon tri = new java.awt.Polygon(new int[] { 18, -10, -4, -10 }, new int[] { 0, -13, 0, 13 }, 4);
+		Polygon tri = new Polygon(new int[] { 18, -10, -4, -10 }, new int[] { 0, -13, 0, 13 }, 4);
 		g2.setColor(new Color(0, 0, 0, 110)); // 그림자
 		g2.translate(2, 2);
 		g2.fillPolygon(tri);
@@ -944,7 +955,7 @@ public class GamePanel extends JPanel {
 	// 소드 베기(W,4)가 처음 보인 시각을 각도별로 기록하고, 사라진 것은 지운다
 	private void updateSlashTimes(GameState s) {
 		long now = System.currentTimeMillis();
-		java.util.Set<String> seen = new java.util.HashSet<>();
+		Set<String> seen = new HashSet<>();
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_SLASH) {
 				String key = slashKey(w, s);
@@ -999,7 +1010,7 @@ public class GamePanel extends JPanel {
 		float alpha = 1f - (System.currentTimeMillis() - start) / (float) SLASH_FADE_MS;
 		alpha = Math.max(0.15f, Math.min(1f, alpha));
 		Graphics2D g2 = (Graphics2D) g.create();
-		g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+		g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
 		BufferedImage img = Assets.weapon(Protocol.WEAPON_SLASH);
 		if (img != null) {
 			g2.rotate(Math.toRadians(w.angle), sx, sy); // 화면은 y가 아래로 커서 양수 회전이 시계 방향
@@ -1033,7 +1044,7 @@ public class GamePanel extends JPanel {
 			g2.rotate(Math.toRadians(w.angle)); // 화면 좌표는 y가 아래라 양수 회전이 시계 방향 = 서버 각도와 같다
 			g2.scale(flicker, flicker); // 일렁임은 가로세로 같은 비율로만 (모양이 찌그러지지 않게)
 			// 반투명은 다 만든 부채꼴에 한 번만 준다 (조각마다 주면 겹친 곳이 더 진해진다)
-			g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.85f));
+			g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.85f));
 			g2.drawImage(layer, -r, -r, null);
 		} else {
 			// 그림이 없으면 반투명 부채꼴. fillArc는 반시계 방향이 기준이라 각도의 부호를 뒤집는다
@@ -1048,7 +1059,7 @@ public class GamePanel extends JPanel {
 	// 0° 방향 부채꼴 그림 한 장 (불투명하게 만든 뒤 화면에 그릴 때 한 번만 반투명하게)
 	// 실제 판정 범위(반지름 r, 폭 width)와 같은 부채꼴로 자르고, 폭이 그림의 기본 폭보다 넓으면 그림의 위쪽·아래쪽 절반을
 	// (폭 - 기본 폭) / 2만큼 바깥으로 더 돌려 그려 넓힌다. 같은 종류·거리·폭이면 다시 만들지 않는다
-	private final java.util.Map<String, BufferedImage> breathLayers = new java.util.HashMap<>();
+	private final Map<String, BufferedImage> breathLayers = new HashMap<>();
 
 	private BufferedImage breathLayer(BufferedImage img, int type, int r, int width, int baseWidth) {
 		String key = type + "," + r + "," + width;
@@ -1338,7 +1349,7 @@ public class GamePanel extends JPanel {
 		int startY = Math.max(0, (camY / step) * step);
 		int endX = Math.min(mapW, camX + getWidth());
 		int endY = Math.min(mapH, camY + getHeight());
-		java.awt.Shape oldClip = g.getClip();
+		Shape oldClip = g.getClip();
 		g.clipRect(-camX, -camY, mapW, mapH); // 마지막 칸(256px)이 맵 끝을 넘는 부분은 잘라서, 경계선 밖에는 바닥을 그리지 않는다
 		for (int x = startX; x < endX; x += step) {
 			for (int y = startY; y < endY; y += step) {
@@ -1347,8 +1358,8 @@ public class GamePanel extends JPanel {
 				if (tile != null) {
 					g.drawImage(tile, sx, sy, step, step, null);
 					if (night > 0f && nightTile != null) { // 바뀌는 30초 동안은 밤 바닥을 점점 진하게 겹친다
-						java.awt.Composite old = g.getComposite();
-						g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, night));
+						Composite old = g.getComposite();
+						g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, night));
 						g.drawImage(nightTile, sx, sy, step, step, null);
 						g.setComposite(old);
 					}
@@ -1431,7 +1442,7 @@ public class GamePanel extends JPanel {
 
 	private void drawLabels(Graphics2D g, GameState s, int camX, int camY) {
 		int half = PLAYER_SIZE / 2;
-		java.util.List<PlayerInfo> order = new java.util.ArrayList<>();
+		List<PlayerInfo> order = new ArrayList<>();
 		PlayerInfo me = s.findPlayer(myId);
 		if (me != null) {
 			order.add(me); // 내 이름표 자리를 먼저 정하고, 상대가 비켜 간다
@@ -1441,7 +1452,7 @@ public class GamePanel extends JPanel {
 				order.add(p);
 			}
 		}
-		java.util.List<Rectangle> placed = new java.util.ArrayList<>();
+		List<Rectangle> placed = new ArrayList<>();
 		for (PlayerInfo p : s.players) { // 캐릭터 몸통 위에도 이름표를 올리지 않는다
 			placed.add(new Rectangle(p.x - camX - half, p.y - camY - half, PLAYER_SIZE, PLAYER_SIZE));
 		}
@@ -1460,7 +1471,7 @@ public class GamePanel extends JPanel {
 		}
 	}
 
-	private static boolean overlapsAny(Rectangle r, java.util.List<Rectangle> list) {
+	private static boolean overlapsAny(Rectangle r, List<Rectangle> list) {
 		for (Rectangle o : list) {
 			if (o.intersects(r)) {
 				return true;

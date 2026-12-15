@@ -13,13 +13,12 @@ import server.GameServer.UserService;
 //
 // 여러 UserService 스레드가 동시에 부르므로 로비 정보는 synchronized 안에서만 읽고 바꾼다.
 // LOBBY 등 메시지도 잠금 안에서 보낸다. 그래야 두 사람이 거의 동시에 바꿔도 바뀐 순서대로 LOBBY가 나간다.
-// (예전에는 보내다 막히면 서로 기다릴 수 있어 잠금 밖에서 보냈지만, PR #18부터 WriteOne은 송신 대기열에 넣기만 하고
-//  바로 돌아오므로 그 걱정이 없다.) startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다.
+// WriteOne은 송신 대기열에 넣기만 하고 바로 돌아오므로 잠금 안에서 보내도 오래 막히지 않는다.
+// startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다.
 public class LobbyManager {
 
 	// 고를 수 있는 색(캐릭터 코드)과 시작 무기. 로비 화면 client/LobbyPanel의 COLORS·WEAPONS와 같은 목록으로 둔다
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
-	// 파이어·아이스(5·6)는 P3. 게임 쪽은 5·6으로도 시작할 수 있다
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,
 			Protocol.WEAPON_SLASH, Protocol.WEAPON_FLAME, Protocol.WEAPON_FREEZE };
 	// 닉네임 규칙: 1~8자, 한글·영문·숫자만 (구분 문자 | ; , + 와 공백이 섞이지 않게)
@@ -42,7 +41,7 @@ public class LobbyManager {
 	}
 
 	// JOIN을 받았을 때: 플레이어 ID(1 또는 2)와 기본 색·시작 무기를 넣고 JOIN_OK, 이어서 모두에게 LOBBY
-	// 인원 초과는 GameServer가 접속 단계에서 이미 거절하므로 여기서는 확인하지 않는다
+	// 인원 초과는 GameServer가 JOIN을 넘기기 전에 이미 거절하므로 여기서는 확인하지 않는다
 	public void onJoin(UserService user) {
 		int id;
 		String lobbyMsg;
@@ -62,7 +61,7 @@ public class LobbyManager {
 			slots.add(s);
 			lobbyMsg = makeLobby();
 			System.out.println("참가 승인: 플레이어 " + id + " (" + s.color + "). 현재 참가자 수 " + slots.size());
-			// 보내기도 잠금 안에서 한다. WriteOne은 송신 대기열에 넣고 바로 돌아오므로(PR #18) 잠금을 오래 쥐지 않고,
+			// 보내기도 잠금 안에서 한다. WriteOne은 송신 대기열에 넣고 바로 돌아오므로 잠금을 오래 쥐지 않고,
 			// 두 사람이 거의 동시에 바꿔도 LOBBY가 바뀐 순서대로 나간다
 			user.WriteOne(Protocol.JOIN_OK + Protocol.SEP_TYPE + id);
 			server.WriteAll(lobbyMsg);

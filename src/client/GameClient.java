@@ -3,9 +3,12 @@
 package client;
 
 import java.awt.CardLayout;
+import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -56,7 +59,7 @@ public class GameClient extends JFrame implements MessageListener {
 		root.add(rankingPanel, SCREEN_RANKING);
 		setContentPane(root);
 
-		root.setPreferredSize(new java.awt.Dimension(WIDTH, HEIGHT));
+		root.setPreferredSize(new Dimension(WIDTH, HEIGHT));
 		pack(); // 창 테두리를 뺀 안쪽이 WIDTH×HEIGHT가 되게
 		setLocationByPlatform(true); // 두 개를 띄워도 겹치지 않게
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -79,7 +82,7 @@ public class GameClient extends JFrame implements MessageListener {
 	// 타이틀의 랭킹 버튼: 게임 참가(JOIN) 없이 서버에 잠깐 접속해 RANK_REQ만 보내고, RANK를 받으면 끊는다
 	// 게임용 연결(conn)과는 따로 만든다. 답이 RANK_WAIT_MS 안에 없으면 못 불러온 것으로 본다
 	private static final int RANK_WAIT_MS = 3000;
-	private int rankTicket = 0; // 랭킹을 다시 열면 늘린다. 예전 요청의 늦은 답은 무시하기 위해 (EDT에서만 읽고 씀)
+	private int rankTicket = 0; // 랭킹을 다시 열면 늘린다. 이전 요청의 늦은 답은 무시하기 위해 (EDT에서만 읽고 씀)
 
 	private void rankingFromTitle(String host) {
 		int ticket = ++rankTicket;
@@ -92,9 +95,9 @@ public class GameClient extends JFrame implements MessageListener {
 
 		new Thread(() -> {
 			ServerConnection c = new ServerConnection();
-			java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+			AtomicBoolean done = new AtomicBoolean(false);
 			// 결과를 화면에 한 번만 반영하고 연결을 닫는다
-			java.util.function.BiConsumer<String, String> finish = (title, sub) -> {
+			BiConsumer<String, String> finish = (title, sub) -> {
 				if (!done.compareAndSet(false, true)) {
 					return;
 				}
@@ -207,7 +210,7 @@ public class GameClient extends JFrame implements MessageListener {
 				if (gamePanel.isShowingResult()) {
 					gamePanel.setPartnerLeft(); // 결과 창 아래에도 알린다
 				}
-				// 안내는 로비로 돌린 뒤에 띄운다. backToLobby가 아직 상대가 있는 예전 LOBBY로 화면을 갱신하면서
+				// 안내는 로비로 돌린 뒤에 띄운다. backToLobby가 게임 전에 받은(상대가 아직 있는) LOBBY로 화면을 갱신하면서
 				// "새 상대가 들어왔다"고 보고 안내를 지우는 일이 없게
 				lobbyPanel.showNotice("상대방이 연결을 종료하였습니다");
 			});

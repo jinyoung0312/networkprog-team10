@@ -31,7 +31,7 @@ public class Player {
 	public static final int MAGNET_PER_UPGRADE = 20; // U_MAGNET: 줍는 거리 +20px
 	public static final int HEAL_AMOUNT = 30; // U_HEAL: 체력 30 회복
 	public static final double REVIVE_PER_UPGRADE = 0.25; // U_REVIVE: 동료를 부활시키는 시간 -25% (처음 시간 기준으로 횟수만큼 뺀다)
-	// 후보로 나올 수 있는 무기 업그레이드 (무기 6종 모두. 5·6은 P3 파이어·아이스)
+	// 후보로 나올 수 있는 무기 업그레이드 (무기 6종 모두)
 	private static final String[] WEAPON_CODES = { Protocol.W_SHOT, Protocol.W_BOOMERANG, Protocol.W_AREA,
 			Protocol.W_SLASH, Protocol.W_FLAME, Protocol.W_FREEZE };
 	// 무기가 아닌 업그레이드와 최대 횟수. U_HEAL은 후보가 모자랄 때만 채우므로 여기에 없다
@@ -51,7 +51,7 @@ public class Player {
 	private int hurtTimer = 0; // 다시 맞을 수 있을 때까지 남은 틱
 	private int pickupRange = PICKUP_RANGE; // 보석 줍는 거리 (U_MAGNET으로 늘어남)
 	private final HashMap<String, Integer> upgradeCount = new HashMap<>(); // 업그레이드 코드별로 고른 횟수
-	// 결과 화면 통계 (P3): 이 플레이어의 무기로 처치한 수와 몬스터에게 실제로 깎은 체력의 합
+	// 결과 화면 통계: 이 플레이어의 무기로 처치한 수와 몬스터에게 실제로 깎은 체력의 합
 	private int kills = 0;
 	private long damageDealt = 0;
 
@@ -193,7 +193,7 @@ public class Player {
 		}
 	}
 
-	// 몬스터는 살아 있는 플레이어만 쫓는다
+	// 쓰러지지 않았으면 true. 몬스터는 살아 있는 플레이어만 쫓는다
 	public boolean isAlive() {
 		return state.equals(Protocol.ALIVE);
 	}

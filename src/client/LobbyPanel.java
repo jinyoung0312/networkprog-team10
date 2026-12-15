@@ -122,7 +122,7 @@ public class LobbyPanel extends BackgroundPanel {
 				colorButtons[card][i].setBounds(area(bx, 478, bx + bw, 520));
 				colorButtons[card][i].setFont(small);
 			}
-			// 능력 6개: 3×2 (2×2였을 때와 같은 높이 안에 들어가게 한 줄에 3개)
+			// 능력 6개: 3×2 (카드 아래쪽 칸에 들어가게 한 줄에 3개)
 			int ww = (CARD_W - 40 - gap * 2) / 3;
 			for (int i = 0; i < WEAPONS.length; i++) {
 				int bx = x + 20 + (i % 3) * (ww + gap);

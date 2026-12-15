@@ -11,6 +11,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Vector;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -30,8 +31,9 @@ public class GameServer {
 	// 게임 클라이언트는 접속하자마자 JOIN을, 타이틀의 랭킹 연결은 RANK_REQ를 보내고 3초 안에 끊으므로 넉넉하다
 	private static final int PRE_JOIN_TIMEOUT_MS = 10000;
 
-	private ServerSocket listener; // 서버소켓
-	private Vector<UserService> UserVec = new Vector<>(); // 접속한 플레이어(UserService)를 저장하는 벡터
+	private ServerSocket listener;
+	// 접속한 연결(UserService) 목록. 참가(JOIN_OK) 전인 연결과 타이틀에서 랭킹만 보는 연결도 들어 있다
+	private Vector<UserService> UserVec = new Vector<>();
 	private LobbyManager lobby = new LobbyManager(this); // 로비 처리 (채민우)
 	private RankingStore ranking = new RankingStore(); // 기록 저장·랭킹 조회 (채민우)
 	private volatile GameLoop game = null; // 진행 중인 게임 (게임 중이 아니면 null)
@@ -47,7 +49,7 @@ public class GameServer {
 	// 서버소켓을 만들고 클라이언트 접속을 계속 받는다
 	public void start() {
 		try {
-			listener = new ServerSocket(Protocol.PORT); // 서버 소켓 생성
+			listener = new ServerSocket(Protocol.PORT);
 		} catch (IOException e) {
 			System.out.println("서버 시작 실패: " + e.getMessage());
 			return;
@@ -63,10 +65,10 @@ public class GameServer {
 					rejectFull(client_socket);
 					continue;
 				}
-				System.out.println("새로운 참가자 from " + client_socket);
-				UserService new_user = new UserService(client_socket); // 플레이어 1명당 스레드 1개
+				System.out.println("새로운 접속 from " + client_socket);
+				UserService new_user = new UserService(client_socket); // 연결 1개당 수신 스레드 1개
 				UserVec.add(new_user);
-				System.out.println("사용자 입장. 현재 참가자 수 " + UserVec.size());
+				System.out.println("사용자 입장. 현재 접속 수 " + UserVec.size());
 				new_user.start();
 			} catch (IOException e) {
 				System.out.println("!!!! accept 에러 발생... !!!!");
@@ -117,7 +119,7 @@ public class GameServer {
 			System.out.println("참가한 플레이어가 2명이 아니라 startGame 무시");
 			return;
 		}
-		ids = java.util.Arrays.copyOf(ids, count);
+		ids = Arrays.copyOf(ids, count);
 		int[] weapons = new int[count]; // 플레이어별 시작 무기 (로비에서 고른 값)
 		for (int i = 0; i < count; i++) {
 			weapons[i] = lobby.getWeapon(ids[i]);
@@ -133,7 +135,7 @@ public class GameServer {
 	// 게임이 정상적으로 끝났을 때(클리어·게임 오버) 게임 루프가 부른다
 	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다 (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
 	// result: CLEAR/FAIL, timeSec: 생존 시간(초), kills: 팀 처치 수, level: 도달 레벨
-	// stats: 플레이어별 통계 "ID,처치수,피해량,ID,처치수,피해량" (결과 화면 통계, P3. 기록 파일에는 넣지 않는다)
+	// stats: 플레이어별 통계 "ID,처치수,피해량,ID,처치수,피해량" (결과 화면에만 쓰고 기록 파일에는 넣지 않는다)
 	public void endGame(String result, int timeSec, int kills, int level, String stats) {
 		String v = Protocol.SEP_VALUE;
 		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level + v + stats;
@@ -219,7 +221,7 @@ public class GameServer {
 	class UserService extends Thread {
 		private BufferedReader in;
 		private BufferedWriter out;
-		private Socket client_socket; // 클라이언트와 통신하는 소켓객체
+		private Socket client_socket;
 		private String UserName = ""; // 닉네임. READY에서 확정되면 LobbyManager가 넣는다
 		private int playerId = 0; // 플레이어 ID (1 또는 2). 0이면 아직 참가(JOIN_OK) 전
 
@@ -232,8 +234,8 @@ public class GameServer {
 
 		public UserService(Socket client_socket) throws IOException {
 			this.client_socket = client_socket;
-			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8)); // 소켓 입력 스트림
-			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8)); // 소켓 출력 스트림
+			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8));
+			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8));
 			client_socket.setSoTimeout(PRE_JOIN_TIMEOUT_MS); // 참가하면 JOIN 분기에서 0(제한 없음)으로 되돌린다
 			sender = new Thread(this::sendLoop, "sender");
 			sender.setDaemon(true);
@@ -336,7 +338,7 @@ public class GameServer {
 		public void run() {
 			while (true) {
 				try {
-					String msg = in.readLine(); // 클라이언트로부터 한 줄 읽기
+					String msg = in.readLine();
 					if (msg == null) { // 클라이언트가 연결을 끊음
 						System.out.println("클라이언트 연결 종료 " + client_socket);
 						logout();
@@ -351,7 +353,7 @@ public class GameServer {
 					String[] args = msg.split("\\|", 2);
 					String type = args[0];
 					String data = (args.length > 1) ? args[1] : "";
-					System.out.println("[" + type + "] " + data); // 받은 메시지를 화면에 출력
+					System.out.println("[" + type + "] " + data);
 
 					// 메시지 종류만 보고 담당 처리로 넘긴다. 데이터를 나누는 일은 받는 쪽이 한다
 					switch (type) {

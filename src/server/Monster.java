@@ -36,7 +36,7 @@ public class Monster {
 	protected double x, y; // 맵 위치(px). 충돌 판정과 STATE에 쓰는 실제 위치 (보스가 움직일 때도 쓴다)
 	private int hitTimer = 0; // 피격 표시가 남은 틱
 
-	// 아이스·파이어 (P3, docs/game-design.md 4-2). 얼음과 화상은 서로 영향을 주지 않는다
+	// 아이스·파이어 (docs/game-design.md 4-2). 얼음과 화상은 서로 영향을 주지 않는다
 	protected int freezeTimer = 0; // 얼어 있는 남은 틱. 0보다 크면 움직이지 않고 닿아도 피해가 없다 (보스는 느려진 남은 틱)
 	private int burnTimer = 0; // 화상이 남은 틱
 	private int burnDamage = 0; // 화상 피해 (Weapon.BURN_EVERY틱마다)
@@ -65,10 +65,6 @@ public class Monster {
 		hp = (int) Math.round(maxHpOf(type) * hpScale);
 		damage = damageOf(type);
 		exp = expOf(type);
-	}
-
-	public Monster(int type, double x, double y) {
-		this(type, x, y, 1.0, 0);
 	}
 
 	// 보스용: 수치를 직접 받는다 (Boss가 부른다)

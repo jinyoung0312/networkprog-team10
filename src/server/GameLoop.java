@@ -3,6 +3,7 @@
 package server;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Random;
@@ -254,7 +255,7 @@ public class GameLoop extends Thread {
 	private String playerStats() {
 		String v = Protocol.SEP_VALUE;
 		Player[] sorted = players.clone();
-		java.util.Arrays.sort(sorted, (a, b) -> Integer.compare(a.getId(), b.getId()));
+		Arrays.sort(sorted, (a, b) -> Integer.compare(a.getId(), b.getId()));
 		StringBuilder sb = new StringBuilder();
 		for (Player p : sorted) {
 			if (sb.length() > 0) {
@@ -576,7 +577,7 @@ public class GameLoop extends Thread {
 		}
 	}
 
-	// 스파크: 커비 주변 원에 닿은 몬스터 모두에게 피해. 몬스터가 없어도 간격마다 돈다
+	// 스파크: 플레이어 주변 원에 닿은 몬스터 모두에게 피해. 몬스터가 없어도 간격마다 돈다
 	private void spark(Player p, Weapon w) {
 		w.startCooldown();
 		int r = w.getRadius();
@@ -866,7 +867,7 @@ public class GameLoop extends Thread {
 		for (Breath b : breaths) {
 			sb.append(Protocol.SEP_ITEM).append(b.toState());
 		}
-		// 스파크: 살아 있는 동안 매 틱 커비 위치에 원을 보낸다 (W,3,x,y,반지름,0)
+		// 스파크: 살아 있는 동안 매 틱 플레이어 위치에 원을 보낸다 (W,3,x,y,반지름,0)
 		for (Player p : players) {
 			if (!p.isAlive()) {
 				continue;
