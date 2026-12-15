@@ -184,12 +184,16 @@ public class GameServer {
 		return "";
 	}
 
-	// 접속한 모든 플레이어에게 메시지 전송 (게임 루프의 STATE 전송 등에서 사용)
+	// 참가(JOIN_OK)한 모든 플레이어에게 메시지 전송 (LOBBY, START, STATE, GAMEOVER 등)
+	// 랭킹만 보는 연결과 아직 JOIN을 처리하기 전인 연결(ID 0)에는 보내지 않는다
+	// (게임 중 타이틀에서 랭킹을 열면 그 연결에 STATE가 가거나, 막 접속한 세 번째 클라이언트가 START를 받지 않게)
 	public void WriteAll(String msg) {
 		// 전송 중 누가 퇴장해도 문제없도록 현재 접속자 목록을 복사해서 순회한다
 		UserService[] users = UserVec.toArray(new UserService[0]);
 		for (int i = 0; i < users.length; i++) {
-			users[i].WriteOne(msg);
+			if (users[i].getPlayerId() > 0) {
+				users[i].WriteOne(msg);
+			}
 		}
 	}
 

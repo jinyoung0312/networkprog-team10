@@ -229,6 +229,13 @@ public class Monster {
 		default:
 			moveStraight(tx, ty, speed);
 		}
+		keepInMap(); // 블레이드 나이트의 돌진, 브론토 버트의 물결은 맵 밖으로 나갈 수 있다
+	}
+
+	// 몸이 맵 밖으로 나가지 않게 위치를 맞춘다 (보스는 Boss.moveToward가 따로 맞춘다)
+	private void keepInMap() {
+		x = Math.max(radius, Math.min(GameLoop.MAP_W - radius, x));
+		y = Math.max(radius, Math.min(GameLoop.MAP_H - radius, y));
 	}
 
 	// 목표 쪽으로 곧장 step만큼 (목표를 지나치지 않게)
