@@ -57,8 +57,8 @@ public class ServerConnection {
 		if (socket == null || closing) {
 			return;
 		}
+		closing = true; // QUIT보다 먼저 켠다. 보내는 사이 서버가 먼저 끊어도 "연결이 끊겼습니다"를 띄우지 않게
 		send(Protocol.QUIT, "");
-		closing = true;
 		try {
 			socket.close();
 		} catch (IOException e) {

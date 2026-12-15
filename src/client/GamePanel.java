@@ -48,7 +48,7 @@ public class GamePanel extends JPanel {
 	private static final int BOSS_JUMP_HEIGHT = 80; // 점프 꼭대기에서 그림을 띄우는 높이(px)
 	private static final int BOSS_SHOCK_MS = 300; // 착지 충격파가 퍼지며 흐려지는 시간 (서버의 상태 3과 같은 0.3초)
 	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) }; // 그림이 없을 때 (1, 2)
-	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버의 밤 난이도와 같은 시각)
+	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버 GameLoop.NIGHT_START_SEC와 같은 값으로 둔다)
 	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
 	// 파이어·아이스 (game-design 4-1, 9-4)
 	private static final int FLAME_BASE_WIDTH = 60; // 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 위·아래 절반을 돌려서 넓힌다
@@ -102,6 +102,10 @@ public class GamePanel extends JPanel {
 	private int levelUpLevel = 0; // 새 레벨
 	private int[] choiceLevels = null; // 후보별 지금 레벨 (LEVELUP 5~7번째 값. 없으면 null이고 표시 안 함)
 	private boolean chest = false; // 보스를 잡아 나온 보물상자면 true (창 제목만 다르다)
+	private long pickDeadline = 0; // 고를 수 있는 마지막 시각(ms). 0이면 제한 시간을 표시하지 않는다
+	private long pickTotalMs = 0; // 고를 수 있는 전체 시간(ms). 막대 길이 계산용
+	private static final int PICK_WARN_SEC = 5; // 남은 시간이 이만큼 이하면 빨갛게
+	private boolean partnerLeft = false; // 결과 창을 보는 중에 상대가 나갔으면 true (결과 창 아래에 알림)
 	private int chosen = 0; // 내가 고른 번호 1~3 (0이면 아직 안 고름)
 	private int hover = 0; // 마우스가 올라가 있는 카드 번호 1~3
 
@@ -172,8 +176,8 @@ public class GamePanel extends JPanel {
 			colorOf[id] = (e != null) ? e.color : (id == 2 ? Protocol.CHAR_2 : Protocol.CHAR_1);
 			nameOf[id] = (e != null && e.name != null && !e.name.isEmpty()) ? e.name : "플레이어 " + id;
 		}
-		state = null;
-		spectating = false;
+		spectating = false; // 지난 판의 STATE는 GameClient가 START를 받을 때 clearState()로 이미 비웠다
+		partnerLeft = false;
 		result = null; // 지난 게임의 결과 창·레벨업 창이 새 게임에 남지 않게
 		choices = null;
 		chosen = 0;
@@ -193,7 +197,13 @@ public class GamePanel extends JPanel {
 		state = null;
 		choices = null;
 		result = null;
+		partnerLeft = false;
 		slashStart.clear();
+	}
+
+	// START를 받았을 때 수신 스레드가 부른다: 지난 판의 STATE를 비운다 (새 판의 첫 STATE보다 먼저)
+	public void clearState() {
+		state = null;
 	}
 
 	// ----- 결과 창 (GAMEOVER) -----
@@ -209,10 +219,22 @@ public class GamePanel extends JPanel {
 		if (v.length >= 4) {
 			result = v;
 			choices = null; // 혹시 열려 있던 레벨업 창은 닫는다
+			// 키 상태만 지운다. 서버는 이미 게임을 끝냈으므로 INPUT은 보내지 않는다 (보내면 "게임 중이 아니라 무시"가 찍힌다)
 			up = down = left = right = false;
-			sendInputIfChanged(); // 멈춰 있게
+			lastDx = lastDy = 0;
 			repaint();
 		}
+	}
+
+	// 결과 창이 떠 있는지 (상대가 나갔을 때 결과 창을 그대로 둘지 정한다)
+	public boolean isShowingResult() {
+		return result != null;
+	}
+
+	// 상대가 나갔을 때: 결과 창을 보고 있으면 창 아래에 알린다
+	public void setPartnerLeft() {
+		partnerLeft = true;
+		repaint();
 	}
 
 	// 결과 창 통계: GAMEOVER 5번째 값부터 플레이어 ID 순서로 {ID, 처치 수, 피해량}. 없으면(예전 서버) 빈 목록
@@ -283,6 +305,14 @@ public class GamePanel extends JPanel {
 		}
 
 		drawResultStats(g, b);
+
+		if (partnerLeft) { // 결과를 보는 중에 상대가 나감 (로비로 가면 로비 안내 줄에도 보인다)
+			g.setFont(UiFont.of(Font.BOLD, 14));
+			fm = g.getFontMetrics();
+			String left = "상대방이 연결을 종료하였습니다";
+			g.setColor(new Color(200, 60, 60));
+			g.drawString(left, b.x + (b.width - fm.stringWidth(left)) / 2, b.y + b.height - 82);
+		}
 
 		Rectangle r = lobbyButtonRect();
 		g.setColor(new Color(60, 40, 70));
@@ -407,7 +437,10 @@ public class GamePanel extends JPanel {
 	// LEVELUP을 받았을 때 (화면 스레드에서 부른다). data 예: "4,W_BOOMERANG,U_SPEED,U_MAXHP"
 	// 서버는 게임을 멈추고 STATE를 보내지 않으므로, 마지막 화면 위에 창을 띄운다 (쓰러져 있어도 띄운다)
 	// levels: 후보별 지금 레벨 (없으면 null), isChest: 보물상자면 true
-	public void showLevelUp(int level, String[] candidates, int[] levels, boolean isChest) {
+	// pickSec: 고를 수 있는 시간(초, LEVELUP 마지막 값). 0이면 표시하지 않는다. 시간이 지나면 서버가 무작위로 골라 RESUME을 보낸다
+	public void showLevelUp(int level, String[] candidates, int[] levels, boolean isChest, int pickSec) {
+		pickTotalMs = pickSec * 1000L;
+		pickDeadline = pickSec > 0 ? System.currentTimeMillis() + pickTotalMs : 0;
 		levelUpLevel = level;
 		choiceLevels = levels;
 		chest = isChest;
@@ -485,6 +518,29 @@ public class GamePanel extends JPanel {
 		for (int i = 0; i < c.length; i++) {
 			drawCard(g, i, c[i]);
 		}
+		drawPickTimer(g);
+	}
+
+	// 카드 아래 남은 시간 (서버가 정한 제한 시간. 받은 순간부터 센다). 5초 이하면 빨갛게
+	private void drawPickTimer(Graphics2D g) {
+		if (pickDeadline == 0) {
+			return;
+		}
+		long leftMs = Math.max(0, pickDeadline - System.currentTimeMillis());
+		int sec = (int) ((leftMs + 999) / 1000); // 올림 (0.2초 남았으면 1초)
+		String text = chosen != 0 ? "남은 시간 " + sec + "초"
+				: "남은 시간 " + sec + "초 · 시간이 지나면 무작위로 골라져요";
+		Rectangle last = cardRect(0);
+		int y = last.y + last.height + 34;
+		g.setFont(UiFont.of(Font.BOLD, 16));
+		FontMetrics fm = g.getFontMetrics();
+		g.setColor(sec <= PICK_WARN_SEC ? new Color(255, 110, 110) : new Color(255, 230, 150));
+		g.drawString(text, (getWidth() - fm.stringWidth(text)) / 2, y);
+		// 줄어드는 막대
+		int barW = 3 * 220 + 2 * 28, barX = (getWidth() - barW) / 2;
+		long total = Math.max(1, pickTotalMs);
+		drawBar(g, barX, y + 10, barW, 6, (int) leftMs, (int) total,
+				sec <= PICK_WARN_SEC ? new Color(255, 110, 110) : new Color(255, 210, 90));
 	}
 
 	private void drawCard(Graphics2D g, int i, String code) {

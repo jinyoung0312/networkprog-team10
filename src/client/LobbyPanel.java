@@ -30,6 +30,7 @@ import common.Protocol;
 // 모든 메서드는 Swing 화면 스레드(EDT)에서 불린다
 public class LobbyPanel extends BackgroundPanel {
 
+	// 고를 수 있는 색과 시작 무기. 서버 LobbyManager.COLORS·WEAPONS와 같은 목록으로 둔다 (한쪽을 바꾸면 같이 바꾼다)
 	private static final String[] COLORS = { Protocol.CHAR_1, Protocol.CHAR_2, Protocol.CHAR_3, Protocol.CHAR_4 };
 	private static final int[] WEAPONS = { Protocol.WEAPON_SHOT, Protocol.WEAPON_BOOMERANG, Protocol.WEAPON_AREA,
 			Protocol.WEAPON_SLASH, Protocol.WEAPON_FLAME, Protocol.WEAPON_FREEZE };
