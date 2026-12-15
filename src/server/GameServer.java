@@ -95,7 +95,7 @@ public class GameServer {
 		}).start();
 	}
 
-	// 게임 시작. LobbyManager가 두 명 모두 준비됐을 때 부른다 (10주차 임시: 두 명 모두 JOIN했을 때)
+	// 게임 시작. LobbyManager가 두 명 모두 준비됐을 때 부른다
 	// 참가한(ID가 있는) 플레이어로 게임 루프를 만들고, START를 보낸 뒤 루프를 시작한다
 	public synchronized void startGame() {
 		if (game != null && game.isRunning()) {
