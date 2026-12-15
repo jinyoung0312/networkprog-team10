@@ -145,8 +145,6 @@ public class Assets {
 		return images.get("ranking_bg.png");
 	}
 
-	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, game-design 9-3)
-	// 처음 부를 때 한 번 만들어 보관한다. 화면 스레드에서만 부른다
 	// 얼음·화상 덧칠 그림: 원래 그림 위에 색을 반쯤 섞는다 (투명도는 그대로). 그림마다·색마다 한 번만 만든다
 	// (game-design 9-4: 그림 파일을 따로 두지 않고 Assets가 만든다)
 	private static final Map<BufferedImage, BufferedImage> icy = new HashMap<>();
@@ -180,6 +178,8 @@ public class Assets {
 		return t;
 	}
 
+	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, game-design 9-3)
+	// 처음 부를 때 한 번 만들어 보관한다. 화면 스레드에서만 부른다
 	public static BufferedImage white(BufferedImage img) {
 		BufferedImage w = whites.get(img);
 		if (w == null) {

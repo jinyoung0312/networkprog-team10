@@ -42,7 +42,7 @@ public class Codes {
 		}
 	}
 
-	// 보스 이름 (화면 위 체력 바에 쓴다). 그림을 바꿔도 맞도록 행동으로 부른다 (game-design 3장)
+	// 보스 이름 (화면 위 체력 바에 쓴다). 코드·프로토콜 값은 번호(1, 2)이고 이름은 화면 글자에만 쓴다 (game-design 3장)
 	public static String bossName(int type) {
 		switch (type) {
 		case Protocol.BOSS_DASHER:

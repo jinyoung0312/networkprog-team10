@@ -118,8 +118,8 @@ public class GameClient extends JFrame implements MessageListener {
 									}
 								});
 							}
-						} else if (type.equals(Protocol.JOIN_FAIL)) { // 이미 두 명이 접속해 있으면 서버가 접속 단계에서 거절한다
-							finish.accept("서버에 자리가 없어요", "두 명이 접속해 있는 동안은 로비에서 볼 수 있어요");
+						} else if (type.equals(Protocol.JOIN_FAIL)) { // 연결이 너무 많으면(참가 2 + 랭킹 2를 넘으면) 서버가 접속 단계에서 거절한다
+							finish.accept("서버에 자리가 없어요", "접속한 사람이 많아요. 잠시 뒤 다시 눌러 주세요");
 						}
 					}
 
@@ -198,10 +198,12 @@ public class GameClient extends JFrame implements MessageListener {
 		}
 		case Protocol.PARTNER_LEFT: // 상대가 나감 → 안내를 띄우고 로비로 (서버는 게임을 이미 멈췄고, 이어서 LOBBY를 보낸다)
 			SwingUtilities.invokeLater(() -> {
-				lobbyPanel.showNotice("상대방이 연결을 종료하였습니다");
 				if (gamePanel.isShowing()) { // 게임 중(레벨업 창·결과 창 포함)이었으면 로비로. 로비·랭킹 화면이면 그대로
 					backToLobby();
 				}
+				// 안내는 로비로 돌린 뒤에 띄운다. backToLobby가 아직 상대가 있는 예전 LOBBY로 화면을 갱신하면서
+				// "새 상대가 들어왔다"고 보고 안내를 지우는 일이 없게
+				lobbyPanel.showNotice("상대방이 연결을 종료하였습니다");
 			});
 			break;
 		case Protocol.READY_FAIL:

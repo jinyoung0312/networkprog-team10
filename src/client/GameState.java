@@ -112,7 +112,7 @@ public class GameState {
 				b.hp = Integer.parseInt(v[4]);
 				b.maxHp = Integer.parseInt(v[5]);
 				b.state = Integer.parseInt(v[6]);
-				if (v.length >= 9) { // 점프 도착점 (팀원과 정한 (나)안: 끝에 x,y를 붙임. 없으면 표시 안 함)
+				if (v.length >= 9) { // 점프 도착점 (점프 중에만 끝에 x,y가 붙는다. 없으면 표시 안 함)
 					b.hasTarget = true;
 					b.targetX = Integer.parseInt(v[7]);
 					b.targetY = Integer.parseInt(v[8]);
