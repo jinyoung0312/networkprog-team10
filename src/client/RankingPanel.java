@@ -83,7 +83,8 @@ public class RankingPanel extends BackgroundPanel {
 		// 제목 (액자 위 밤하늘)
 		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(56 * s)));
 		Rectangle tr = area(0, 90, IMG_W, 172);
-		drawOutlined(g, "랭킹", (getWidth() - g.getFontMetrics().stringWidth("랭킹")) / 2, tr.y + tr.height - (int) (14 * s),
+		int titleX = (getWidth() - g.getFontMetrics().stringWidth("랭킹")) / 2;
+		drawOutlined(g, "랭킹", titleX, tr.y + tr.height - (int) (14 * s),
 				new Color(255, 225, 110), new Color(60, 30, 80));
 
 		if (!hasImage()) { // 그림이 없으면 액자 안쪽만 어둡게

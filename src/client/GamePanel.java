@@ -44,32 +44,38 @@ public class GamePanel extends JPanel {
 	// 화면에 그리는 크기. 서버 충돌 판정과 같은 common 상수를 써서 화면과 판정이 맞게 한다
 	private static final int PLAYER_SIZE = Protocol.PLAYER_RADIUS * 2;
 	private static final int HIT_FLASH_MS = 250; // 내가 맞았을 때 화면 테두리를 빨갛게 하는 시간
-	private static final int PLAYER_FLASH_MS = 500; // 플레이어 피격 깜빡임 시간 (맞은 뒤 무적 0.5초와 같음, game-design 9-3)
+	// 플레이어 피격 깜빡임 시간 (맞은 뒤 무적 0.5초와 같음, docs/game-design.md 9-3)
+	private static final int PLAYER_FLASH_MS = 500;
 	private static final int PLAYER_FLASH_STEP_MS = 100; // 하얀 실루엣과 원래 그림을 0.1초씩 번갈아 그린다
-	private static final int FLY_LIFT = 6; // 브론토 버트(빠름)는 그림만 이만큼 띄우고 그림자는 바닥에 둔다 (9-2)
+	// 브론토 버트(빠름)는 그림만 이만큼 띄우고 그림자는 바닥에 둔다 (docs/game-design.md 9-2)
+	private static final int FLY_LIFT = 6;
 	private static final int GEM_DRAW_SCALE = 2; // 보석 그림은 판정 크기의 2배로 그린다
 	private static final int SLASH_FADE_MS = 200; // 소드 베기 효과가 흐려지는 시간
 	private static final int CUTTER_SPIN_MS = 300; // 커터가 한 바퀴 도는 시간
 	private static final int TILE = 64; // 바닥 그림이 없을 때 체크무늬 한 칸 크기
 	private static final double SHOT_DRAW_SCALE = 1.5; // 별 탄환 그림을 판정 크기보다 크게 그리는 배율
 	// 보스 (docs/game-design.md 3장, 9-2·9-3)
-	private static final int BOSS_FLASH_MS = 100; // 체력이 줄었을 때 하얗게 보이는 시간 (9-3: 0.1초)
+	// 체력이 줄었을 때 하얗게 보이는 시간 (docs/game-design.md 9-3: 0.1초)
+	private static final int BOSS_FLASH_MS = 100;
 	private static final int BOSS_FRAME_MS = 250; // 보스 걷기 프레임 한 장 시간 (크고 느려서 몬스터보다 천천히)
 	private static final int BOSS_JUMP_MS = 1000; // 점프 시간 (서버 30틱 = 1초). 그림을 띄우는 높이 계산에만 쓴다
 	private static final int BOSS_JUMP_HEIGHT = 80; // 점프 꼭대기에서 그림을 띄우는 높이(px)
 	private static final int BOSS_SHOCK_MS = 300; // 착지 충격파가 퍼지며 흐려지는 시간 (서버의 상태 3과 같은 0.3초)
-	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) }; // 그림이 없을 때 (1, 2)
-	private static final int NIGHT_START_SEC = 300; // 경과 5:00부터 밤 (game-design 8-1. 서버 GameLoop.NIGHT_START_SEC와 같은 값으로 둔다)
+	// 보스 그림이 없을 때 쓰는 색 (종류 1, 2)
+	private static final Color[] BOSS_COLORS = { new Color(55, 60, 130), new Color(200, 70, 60) };
+	// 경과 5:00부터 밤 (docs/game-design.md 8-1. 서버 GameLoop.NIGHT_START_SEC와 같은 값으로 둔다)
+	private static final int NIGHT_START_SEC = 300;
 	private static final int NIGHT_FADE_SEC = 30; // 30초 동안 서서히 밤 바닥으로 바뀐다
-	// 파이어·아이스 (game-design 4-1, 9-4)
-	private static final int FLAME_BASE_WIDTH = 60; // 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 위·아래 절반을 돌려서 넓힌다
+	// 파이어·아이스 (docs/game-design.md 4-1, 9-4)
+	// 그림(weapon_5)이 그려진 부채꼴 폭(도). 레벨업으로 폭이 넓어지면 위·아래 절반을 돌려서 넓힌다
+	private static final int FLAME_BASE_WIDTH = 60;
 	private static final int FREEZE_BASE_WIDTH = 90; // weapon_6의 부채꼴 폭(도)
 	private static final int FLAME_FLICKER_MS = 120; // 불꽃이 일렁이는 주기
 	private static final int BG_TILE = 256; // 바닥 그림(background.png) 한 칸을 깔 크기. 작게 깔면 풀·꽃이 점이 된다
 
 	// 몬스터 그림이 없을 때 쓰는 색 (기본, 빠름, 튼튼함, 돌진)
-	private static final Color[] MONSTER_COLORS = { new Color(240, 160, 90), new Color(240, 210, 70), new Color(150, 40, 40),
-			new Color(120, 130, 150) };
+	private static final Color[] MONSTER_COLORS = { new Color(240, 160, 90), new Color(240, 210, 70),
+			new Color(150, 40, 40), new Color(120, 130, 150) };
 
 	private ServerConnection conn;
 	private int myId; // JOIN_OK로 받은 내 ID (카메라 기준)
@@ -90,7 +96,8 @@ public class GamePanel extends JPanel {
 	private static final int WALK_FRAME_MS = 120; // 걷기 프레임 한 장을 보여 주는 시간
 	private static final int MONSTER_FRAME_MS = 200; // 몬스터 걷기 프레임 한 장 시간
 	private static final int FLY_FRAME_MS = 100; // 브론토 버트(빠름)는 날갯짓이라 더 빨리 넘긴다
-	private static final int WALK_HOLD_MS = 150; // 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
+	// 마지막으로 움직인 뒤 이 시간 안이면 걷는 중으로 본다 (STATE 몇 개 사이)
+	private static final int WALK_HOLD_MS = 150;
 	// 플레이어 ID별 색(캐릭터 코드). 인덱스 = ID (1, 2)
 	private final String[] colorOf = { null, Protocol.CHAR_1, Protocol.CHAR_2 };
 	private final String[] nameOf = { null, "", "" }; // 시작할 때 LOBBY의 닉네임 (결과 창 통계에 쓴다)
@@ -230,7 +237,8 @@ public class GamePanel extends JPanel {
 		if (v.length >= 4) {
 			result = v;
 			choices = null; // 혹시 열려 있던 레벨업 창은 닫는다
-			// 키 상태만 지운다. 서버는 이미 게임을 끝냈으므로 INPUT은 보내지 않는다 (보내면 "게임 중이 아니라 무시"가 찍힌다)
+			// 키 상태만 지운다
+			// 서버는 이미 게임을 끝냈으므로 INPUT은 보내지 않는다 (보내면 "게임 중이 아니라 무시"가 찍힌다)
 			up = down = left = right = false;
 			lastDx = lastDy = 0;
 			repaint();
@@ -304,7 +312,8 @@ public class GamePanel extends JPanel {
 		g.setColor(new Color(120, 100, 100));
 		g.drawString(sub, b.x + (b.width - fm.stringWidth(sub)) / 2, b.y + 98);
 
-		String[][] rows = { { "생존 시간", timeText(v[1]) }, { "처치 수", v[2].trim() + "마리" }, { "도달 레벨", "Lv " + v[3].trim() } };
+		String[][] rows = { { "생존 시간", timeText(v[1]) }, { "처치 수", v[2].trim() + "마리" },
+				{ "도달 레벨", "Lv " + v[3].trim() } };
 		g.setFont(UiFont.of(Font.BOLD, 19));
 		fm = g.getFontMetrics();
 		for (int i = 0; i < rows.length; i++) {
@@ -339,7 +348,7 @@ public class GamePanel extends JPanel {
 		g.drawString(t, r.x + (r.width - fm.stringWidth(t)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 3);
 	}
 
-	// 두 플레이어의 처치 수·가한 피해량을 나란히 (game-design 6-1). 내 줄을 강조하고, 더 큰 값에 ★
+	// 두 플레이어의 처치 수·가한 피해량을 나란히 (docs/game-design.md 6-1). 내 줄을 강조하고, 더 큰 값에 ★
 	private void drawResultStats(Graphics2D g, Rectangle b) {
 		List<int[]> stats = resultStats();
 		if (stats.isEmpty()) {
@@ -384,7 +393,8 @@ public class GamePanel extends JPanel {
 			int nameMax = colKills - statValueWidth(g, st[1] + "마리", bestKills) - 10 - nameX;
 			drawFittedText(g, name, nameX, y + 23, nameMax, 17, 12, new Color(70, 50, 60));
 			drawStatValue(g, st[1] + "마리", bestKills, colKills, y + 23);
-			drawStatValue(g, String.format("%,d", st[2]), st[2] == maxDamage && stats.size() > 1 && st[2] > 0, colDamage, y + 23);
+			boolean bestDamage = st[2] == maxDamage && stats.size() > 1 && st[2] > 0;
+			drawStatValue(g, String.format("%,d", st[2]), bestDamage, colDamage, y + 23);
 			y += 40;
 		}
 	}
@@ -448,7 +458,8 @@ public class GamePanel extends JPanel {
 	// LEVELUP을 받았을 때 (화면 스레드에서 부른다). data 예: "4,W_BOOMERANG,U_SPEED,U_MAXHP"
 	// 서버는 게임을 멈추고 STATE를 보내지 않으므로, 마지막 화면 위에 창을 띄운다 (쓰러져 있어도 띄운다)
 	// levels: 후보별 지금 레벨 (없으면 null), isChest: 보물상자면 true
-	// pickSec: 고를 수 있는 시간(초, LEVELUP 마지막 값). 0이면 표시하지 않는다. 시간이 지나면 서버가 무작위로 골라 RESUME을 보낸다
+	// pickSec: 고를 수 있는 시간(초, LEVELUP 마지막 값). 0이면 표시하지 않는다
+	// 시간이 지나면 서버가 무작위로 골라 RESUME을 보낸다
 	public void showLevelUp(int level, String[] candidates, int[] levels, boolean isChest, int pickSec) {
 		pickTotalMs = pickSec * 1000L;
 		pickDeadline = pickSec > 0 ? System.currentTimeMillis() + pickTotalMs : 0;
@@ -579,7 +590,8 @@ public class GamePanel extends JPanel {
 		g.setColor(Color.WHITE);
 		g.drawString(tag, r.x + 20, top + 23);
 		int[] lv = choiceLevels;
-		if (lv != null && i < lv.length) { // 지금 레벨 (고르기 전). 무기는 무기 레벨, 나머지는 고른 횟수 (game-design 5-1)
+		if (lv != null && i < lv.length) {
+			// 지금 레벨 (고르기 전). 무기는 무기 레벨, 나머지는 고른 횟수 (docs/game-design.md 5-1)
 			String lvText = "Lv " + lv[i];
 			g.drawString(lvText, r.x + r.width - 20 - fm.stringWidth(lvText), top + 23);
 		}
@@ -657,7 +669,7 @@ public class GamePanel extends JPanel {
 		state = s;
 	}
 
-	// 보스는 피격 값이 없어서 직전 STATE보다 체력이 줄었으면 맞은 것으로 본다 (game-design 9-3)
+	// 보스는 피격 값이 없어서 직전 STATE보다 체력이 줄었으면 맞은 것으로 본다 (docs/game-design.md 9-3)
 	// 점프·착지 상태로 바뀐 순간도 기록해 두고, 그 뒤 지난 시간으로 높이와 충격파 크기를 정한다
 	private void trackBosses(GameState old, GameState s) {
 		long now = System.currentTimeMillis();
@@ -688,7 +700,7 @@ public class GamePanel extends JPanel {
 		if (walk == null) {
 			return Assets.monster(m.type);
 		}
-		if (m.frozen) { // 얼어 있으면 걷기 프레임을 멈춘다 (game-design 9-4)
+		if (m.frozen) { // 얼어 있으면 걷기 프레임을 멈춘다 (docs/game-design.md 9-4)
 			return walk[index % walk.length];
 		}
 		int ms = (m.type == Protocol.MONSTER_FAST) ? FLY_FRAME_MS : MONSTER_FRAME_MS;
@@ -857,7 +869,8 @@ public class GamePanel extends JPanel {
 			g.setFont(UiFont.of(Font.BOLD, 22));
 			FontMetrics fm = g.getFontMetrics();
 			String text = me.revive > 0 ? "부활 중... " + me.revive + "%" : "쓰러졌습니다 - 동료가 곁에 오면 부활해요";
-			String hint = watching ? "동료를 보는 중 · 스페이스바를 떼면 돌아가요" : "스페이스바(누르고 있기): 동료 보기";
+			String hint = watching ? "동료를 보는 중 · 스페이스바를 떼면 돌아가요"
+					: "스페이스바(누르고 있기): 동료 보기";
 			if (partner == null) {
 				hint = null; // 동료가 없으면 볼 사람이 없다
 			}
@@ -911,7 +924,8 @@ public class GamePanel extends JPanel {
 		double dx = sx - cx, dy = sy - cy;
 		// 화면 가운데에서 그 사람 쪽으로 그은 선이 (가장자리 - 여백) 사각형과 만나는 점
 		// 위·아래는 HUD(레벨·시간·처치 수, 체력 바)를 가리지 않게 여백을 더 둔다
-		double kx = dx > 0 ? (getWidth() - ARROW_MARGIN - cx) / dx : dx < 0 ? (ARROW_MARGIN - cx) / dx : Double.MAX_VALUE;
+		double kx = dx > 0 ? (getWidth() - ARROW_MARGIN - cx) / dx
+				: dx < 0 ? (ARROW_MARGIN - cx) / dx : Double.MAX_VALUE;
 		double ky = dy > 0 ? (getHeight() - ARROW_MARGIN_BOTTOM - cy) / dy
 				: dy < 0 ? (ARROW_MARGIN_TOP - cy) / dy : Double.MAX_VALUE;
 		double k = Math.min(kx, ky);
@@ -1026,8 +1040,9 @@ public class GamePanel extends JPanel {
 		g2.dispose();
 	}
 
-	// 파이어·아이스: 플레이어 위치에서 '각도' 방향으로 반지름 '거리'(r), 폭 '폭'(도)인 부채꼴 (game-design 9-4)
-	// 그림은 가운데가 플레이어 자리이고 오른쪽(0°)으로 퍼지게 그려져 있어서, 각도만큼 돌린다. 폭이 그림보다 넓으면 위·아래 절반을 바깥으로 돌려 채운다 (breathLayer)
+	// 파이어·아이스: 플레이어 위치에서 '각도' 방향으로 반지름 '거리'(r), 폭 '폭'(도)인 부채꼴 (docs/game-design.md 9-4)
+	// 그림은 가운데가 플레이어 자리이고 오른쪽(0°)으로 퍼지게 그려져 있어서, 각도만큼 돌린다
+	// 폭이 그림보다 넓으면 위·아래 절반을 바깥으로 돌려 채운다 (breathLayer)
 	private void drawBreath(Graphics2D g, WeaponInfo w, int sx, int sy, int r) {
 		boolean flame = w.type == Protocol.WEAPON_FLAME;
 		int baseWidth = flame ? FLAME_BASE_WIDTH : FREEZE_BASE_WIDTH;
@@ -1057,8 +1072,9 @@ public class GamePanel extends JPanel {
 	}
 
 	// 0° 방향 부채꼴 그림 한 장 (불투명하게 만든 뒤 화면에 그릴 때 한 번만 반투명하게)
-	// 실제 판정 범위(반지름 r, 폭 width)와 같은 부채꼴로 자르고, 폭이 그림의 기본 폭보다 넓으면 그림의 위쪽·아래쪽 절반을
-	// (폭 - 기본 폭) / 2만큼 바깥으로 더 돌려 그려 넓힌다. 같은 종류·거리·폭이면 다시 만들지 않는다
+	// 실제 판정 범위(반지름 r, 폭 width)와 같은 부채꼴로 자르고, 폭이 그림의 기본 폭보다 넓으면
+	// 그림의 위쪽·아래쪽 절반을 (폭 - 기본 폭) / 2만큼 바깥으로 더 돌려 그려 넓힌다
+	// 같은 종류·거리·폭이면 다시 만들지 않는다
 	private final Map<String, BufferedImage> breathLayers = new HashMap<>();
 
 	private BufferedImage breathLayer(BufferedImage img, int type, int r, int width, int baseWidth) {
@@ -1092,7 +1108,8 @@ public class GamePanel extends JPanel {
 		return layer;
 	}
 
-	// 발밑 그림자: 가로 = 지름 × 0.8, 세로 = 지름 × 0.25, 그림 아래쪽 끝에 걸치게 (game-design 9-2. 보스는 drawBoss가 따로 그린다)
+	// 발밑 그림자: 가로 = 지름 × 0.8, 세로 = 지름 × 0.25,
+	// 그림 아래쪽 끝에 걸치게 (docs/game-design.md 9-2. 보스는 drawBoss가 따로 그린다)
 	private static void drawShadow(Graphics2D g, int sx, int sy, int r) {
 		int w = (int) (r * 2 * 0.8), h = Math.max(3, (int) (r * 2 * 0.25));
 		g.setColor(new Color(0, 0, 0, 90));
@@ -1118,7 +1135,8 @@ public class GamePanel extends JPanel {
 			g2.setColor(new Color(255, 60, 40, (int) (40 + 40 * pulse)));
 			g2.fillOval(tx - range, ty - range, range * 2, range * 2);
 			g2.setColor(new Color(255, 60, 40, 200));
-			g2.setStroke(new BasicStroke(3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] { 12, 8 }, now / 40 % 20));
+			g2.setStroke(new BasicStroke(3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[] { 12, 8 },
+					now / 40 % 20));
 			g2.drawOval(tx - range, ty - range, range * 2, range * 2);
 		}
 		// 막 착지: 보스 둘레에서 충격파 범위까지 원이 퍼지며 흐려진다 (범위 = 서버 판정과 같은 BOSS_SHOCK_RANGE)
@@ -1144,7 +1162,7 @@ public class GamePanel extends JPanel {
 		int sx = b.x - camX;
 		int sy = b.y - camY;
 		long now = System.currentTimeMillis();
-		int lift = 0; // 점프 중이면 그림만 띄우고 그림자는 바닥(B의 x, y)에 둔다 (game-design 9-2)
+		int lift = 0; // 점프 중이면 그림만 띄우고 그림자는 바닥(B의 x, y)에 둔다 (docs/game-design.md 9-2)
 		if (b.state == Protocol.BOSS_STATE_JUMP && b.type >= 1 && b.type < bossJumpStart.length) {
 			double k = Math.min(1.0, (now - bossJumpStart[b.type]) / (double) BOSS_JUMP_MS);
 			lift = (int) (Math.sin(Math.PI * k) * BOSS_JUMP_HEIGHT);
@@ -1166,7 +1184,7 @@ public class GamePanel extends JPanel {
 		}
 		BufferedImage[] walk = Assets.bossWalk(b.type);
 		if (walk != null) {
-			// 점프하는 동안은 걷기 1번 그림으로 멈춰 둔다 (game-design 9-1)
+			// 점프하는 동안은 걷기 1번 그림으로 멈춰 둔다 (docs/game-design.md 9-1)
 			BufferedImage img = (b.state == Protocol.BOSS_STATE_JUMP) ? walk[0]
 					: walk[(int) ((now / BOSS_FRAME_MS) % walk.length)];
 			if (flash) {
@@ -1222,14 +1240,16 @@ public class GamePanel extends JPanel {
 		if (offScreen(sx, sy, r)) {
 			return;
 		}
-		drawShadow(g, sx, sy, r); // 발밑 그림자 (9-2)
+		drawShadow(g, sx, sy, r); // 발밑 그림자 (docs/game-design.md 9-2)
 		if (m.type == Protocol.MONSTER_FAST) {
 			sy -= FLY_LIFT; // 날아다니는 브론토 버트는 그림만 띄워서 떠 있는 느낌을 낸다
 		}
 		BufferedImage img = monsterImage(m, index);
 		if (img != null) {
-			// M 항목에는 방향이 없어서, 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, game-design 2-3)
-			// 방금 맞았으면 하얀 실루엣이 먼저 (화상 피해 때도 깜빡인다), 아니면 얼음 → 화상 순서로 덧칠 (9-4)
+			// M 항목에는 방향이 없어서,
+			// 가장 가까운 살아 있는 플레이어 쪽을 보게 한다 (서버 추적 규칙과 같음, docs/game-design.md 2-3)
+			// 방금 맞았으면 하얀 실루엣이 먼저 (화상 피해 때도 깜빡인다),
+			// 아니면 얼음 → 화상 순서로 덧칠 (docs/game-design.md 9-4)
 			if (m.hit) {
 				img = Assets.white(img); // 피격 값은 3틱 동안 1
 			} else if (m.frozen) {
@@ -1350,7 +1370,8 @@ public class GamePanel extends JPanel {
 		int endX = Math.min(mapW, camX + getWidth());
 		int endY = Math.min(mapH, camY + getHeight());
 		Shape oldClip = g.getClip();
-		g.clipRect(-camX, -camY, mapW, mapH); // 마지막 칸(256px)이 맵 끝을 넘는 부분은 잘라서, 경계선 밖에는 바닥을 그리지 않는다
+		// 마지막 칸(256px)이 맵 끝을 넘는 부분은 잘라서, 경계선 밖에는 바닥을 그리지 않는다
+		g.clipRect(-camX, -camY, mapW, mapH);
 		for (int x = startX; x < endX; x += step) {
 			for (int y = startY; y < endY; y += step) {
 				int sx = x - camX;
@@ -1400,7 +1421,8 @@ public class GamePanel extends JPanel {
 		if (!p.down) {
 			drawShadow(g, sx, sy, half); // 발밑 그림자 (무덤에는 그리지 않는다)
 		}
-		boolean white = !p.down && flashWhite(p.id); // 맞은 뒤 0.5초 동안 하얀 실루엣과 번갈아 (9-3)
+		// 맞은 뒤 0.5초 동안 하얀 실루엣과 번갈아 (docs/game-design.md 9-3)
+		boolean white = !p.down && flashWhite(p.id);
 		BufferedImage img = p.down ? null : playerImage(p, code);
 		if (img != null && white) {
 			img = Assets.white(img);
@@ -1436,7 +1458,7 @@ public class GamePanel extends JPanel {
 	}
 
 	// ----- 머리 위 이름표 -----
-	// 부활시키려고 붙어 서면 두 사람의 이름·바·부활 원호가 겹쳐 보였다.
+	// 부활시키려고 붙어 서면 두 사람의 이름·바·부활 원호가 겹쳐 보였다
 	// 그래서 쓰러진 사람의 이름표는 무덤 아래에 두고, 그래도 두 이름표가 겹치면 상대 것을 한 줄 더 밀어 낸다
 	private static final int LABEL_W = 70, LABEL_H = 22; // 이름 + 바 한 덩어리 크기 (겹침 판단용)
 

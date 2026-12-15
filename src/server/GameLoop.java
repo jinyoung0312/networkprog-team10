@@ -37,19 +37,25 @@ public class GameLoop extends Thread {
 	// 보스: 경과 시간이 되면 한 번씩 나온다 (docs/game-design.md 3장). 일반 몬스터 생성은 그대로 이어진다
 	private static final int[] BOSS_SPAWN_SEC = { 300, 480 }; // 5:00, 8:00
 	private static final int[] BOSS_TYPES = { Protocol.BOSS_DASHER, Protocol.BOSS_JUMPER };
-	public static final int SPAWN_DIST = 700; // 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
+	// 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
+	public static final int SPAWN_DIST = 700;
 
 	// 경험치
-	public static final int MAX_GEMS = 150; // 맵에 있을 수 있는 최대 보석 수 (STATE 크기 제한). 꽉 차면 경험치가 바로 팀에 들어간다
+	// 맵에 있을 수 있는 최대 보석 수 (STATE 크기 제한). 꽉 차면 경험치가 바로 팀에 들어간다
+	public static final int MAX_GEMS = 150;
 	public static final int EXP_PER_LEVEL = 6; // 필요 경험치 = 현재 레벨 × 이 값
 
 	private final GameServer server;
 	private final Player[] players;
 	private final ArrayList<Monster> monsters = new ArrayList<>(); // 게임 루프 스레드에서만 쓴다
-	private final ArrayList<Projectile> projectiles = new ArrayList<>(); // 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
-	private final ArrayList<Boomerang> boomerangs = new ArrayList<>(); // 날아가는 커터 부메랑 (게임 루프 스레드에서만 쓴다)
-	private final ArrayList<Slash> slashes = new ArrayList<>(); // 화면에 보여 줄 소드 베기 효과 (게임 루프 스레드에서만 쓴다)
-	private final ArrayList<Breath> breaths = new ArrayList<>(); // 뿜고 있는 파이어 불·아이스 입김 (게임 루프 스레드에서만 쓴다)
+	// 날아가는 투사체 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Projectile> projectiles = new ArrayList<>();
+	// 날아가는 커터 부메랑 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Boomerang> boomerangs = new ArrayList<>();
+	// 화면에 보여 줄 소드 베기 효과 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Slash> slashes = new ArrayList<>();
+	// 뿜고 있는 파이어 불·아이스 입김 (게임 루프 스레드에서만 쓴다)
+	private final ArrayList<Breath> breaths = new ArrayList<>();
 	private final ArrayList<Gem> gems = new ArrayList<>(); // 바닥에 떨어진 경험치 보석 (게임 루프 스레드에서만 쓴다)
 	private final Random random = new Random();
 	private int spawnTimer = 0; // 다음 생성까지 남은 틱
@@ -64,16 +70,19 @@ public class GameLoop extends Thread {
 	private final Object selectLock = new Object();
 	private final String[][] candidates; // 플레이어별 이번 후보 3개. null이면 레벨업 중이 아님
 	private final int[] selected; // 플레이어별 고른 번호 1~3. 0이면 아직 안 고름
-	// 레벨업 선택 제한 시간: 한 명이 고르지 않고 자리를 비워도 게임이 계속 멈춰 있지 않게 한다 (docs/game-design.md 6장)
+	// 레벨업 선택 제한 시간: 한 명이 고르지 않고 자리를 비워도 게임이 계속 멈춰 있지 않게 한다
+	// (docs/game-design.md 6장)
 	// 시간이 지나면 아직 고르지 않은 사람의 후보 3개 중 하나를 무작위로 고른다 (TFT 증강 선택과 같은 방식)
 	public static final int PICK_TIMEOUT_SEC = 30;
 	private static final int PICK_TIMEOUT_TICKS = PICK_TIMEOUT_SEC * 1000 / Protocol.TICK_MS;
 	private int pickTicks = 0; // 레벨업 창을 연 뒤 지난 틱 (게임 루프 스레드에서만 쓴다)
 	private volatile boolean running = true;
-	// 한 틱 계산 중 예상하지 못한 오류가 이만큼(1초) 연달아 나면 게임을 끝낸다 (멈춘 채로 남아 새 게임을 못 시작하는 일이 없게)
+	// 한 틱 계산 중 예상하지 못한 오류가 이만큼(1초) 연달아 나면 게임을 끝낸다
+	// (멈춘 채로 남아 새 게임을 못 시작하는 일이 없게)
 	private static final int MAX_ERROR_TICKS = 30;
 	private int errorTicks = 0; // 연달아 오류가 난 틱 수
-	private long remainMs = TIME_LIMIT_SEC * 1000L; // 남은 시간. 틱마다 줄인다 (레벨업 일시정지 중에는 안 줄게 하기 위해)
+	// 남은 시간. 틱마다 줄인다 (레벨업 일시정지 중에는 안 줄게 하기 위해)
+	private long remainMs = TIME_LIMIT_SEC * 1000L;
 
 	// startWeapons[i]는 playerIds[i] 플레이어의 시작 무기 종류 번호
 	public GameLoop(GameServer server, int[] playerIds, int[] startWeapons) {
@@ -362,7 +371,8 @@ public class GameLoop extends Thread {
 		exp += amount;
 	}
 
-	// 열지 않은 보물상자가 있거나 경험치가 필요량에 도달했으면, 게임을 멈추고 플레이어마다 후보 3개를 LEVELUP으로 보낸다
+	// 열지 않은 보물상자가 있거나 경험치가 필요량에 도달했으면,
+	// 게임을 멈추고 플레이어마다 후보 3개를 LEVELUP으로 보낸다
 	// 보물상자가 먼저이고 레벨은 그대로다. 레벨업은 한 레벨만 올린다
 	// 한 번에 여러 개가 쌓였으면 재개한 다음 틱에 또 연다 (하나씩 차례로 고르도록)
 	private void checkLevelUp() {
@@ -394,13 +404,15 @@ public class GameLoop extends Thread {
 		String v = Protocol.SEP_VALUE;
 		for (int i = 0; i < players.length; i++) {
 			// LEVELUP|레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류,제한시간
-			// (레벨1~3은 후보별 지금 레벨(game-design 5-1), 종류는 레벨업/보물상자, 제한시간은 고를 수 있는 시간(초))
+			// 레벨1~3: 후보별 지금 레벨 (docs/game-design.md 5-1)
+			// 종류: 레벨업/보물상자, 제한시간: 고를 수 있는 시간(초)
 			StringBuilder msg = new StringBuilder(Protocol.LEVELUP + Protocol.SEP_TYPE + level);
 			for (String c : sent[i]) {
 				msg.append(v).append(c);
 			}
 			for (String c : sent[i]) {
-				msg.append(v).append(players[i].upgradeLevel(c)); // Player는 게임 루프 스레드에서만 바뀌므로 여기서 읽어도 된다
+				// Player는 게임 루프 스레드에서만 바뀌므로 여기서 읽어도 된다
+				msg.append(v).append(players[i].upgradeLevel(c));
 			}
 			msg.append(v).append(pick).append(v).append(PICK_TIMEOUT_SEC);
 			server.writeToPlayer(players[i].getId(), msg.toString());
@@ -432,7 +444,8 @@ public class GameLoop extends Thread {
 					return; // 아직 안 고른 사람이 있다
 				}
 				selected[i] = random.nextInt(candidates[i].length) + 1;
-				System.out.println("선택 시간 초과: ID " + players[i].getId() + " 후보 " + selected[i] + "번 자동 선택");
+				System.out.println("선택 시간 초과: ID " + players[i].getId() + " 후보 " + selected[i]
+						+ "번 자동 선택");
 			}
 			for (int i = 0; i < players.length; i++) {
 				chosen[i] = candidates[i][selected[i] - 1];
@@ -525,7 +538,8 @@ public class GameLoop extends Thread {
 			Iterator<Monster> mit = monsters.iterator();
 			while (mit.hasNext()) {
 				Monster m = mit.next();
-				if (!pr.canHit(m) || !touching(pr.getX(), pr.getY(), pr.getRadius(), m.getX(), m.getY(), m.getRadius())) {
+				if (!pr.canHit(m)
+						|| !touching(pr.getX(), pr.getY(), pr.getRadius(), m.getX(), m.getY(), m.getRadius())) {
 					continue;
 				}
 				if (hit(m, pr.getDamage(), findPlayer(pr.getOwnerId()))) {
@@ -809,7 +823,8 @@ public class GameLoop extends Thread {
 		return alive.isEmpty() ? null : alive.get(random.nextInt(alive.size()));
 	}
 
-	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시·얼음 시간도 여기서 줄인다). 보스 2의 착지 충격파도 여기서
+	// 몬스터마다 가장 가까운 살아 있는 플레이어 쪽으로 움직인다 (피격 표시·얼음 시간도 여기서 줄인다)
+	// 보스 2의 착지 충격파도 여기서
 	// 얼어 있는 몬스터는 움직이지 않는다
 	private void moveMonsters() {
 		for (Monster m : monsters) {
@@ -841,14 +856,15 @@ public class GameLoop extends Thread {
 		return best;
 	}
 
-	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…;B,…;W,…;G,… (보스는 monsters 안에 있고 toState가 B 항목을 만든다)
+	// STATE|T,남은시간,레벨,경험치,필요경험치,처치수;P,…;P,…;M,…;B,…;W,…;G,…
+	// (보스는 monsters 안에 있고 toState가 B 항목을 만든다)
 	private String makeState() {
 		String v = Protocol.SEP_VALUE;
 		int remainSec = (int) ((Math.max(remainMs, 0) + 999) / 1000); // 올림
 		StringBuilder sb = new StringBuilder();
 		sb.append(Protocol.STATE).append(Protocol.SEP_TYPE);
-		sb.append(Protocol.ITEM_TEAM).append(v).append(remainSec).append(v).append(level).append(v).append(exp).append(v)
-				.append(expNeed()).append(v).append(kills);
+		sb.append(Protocol.ITEM_TEAM).append(v).append(remainSec).append(v).append(level).append(v).append(exp)
+				.append(v).append(expNeed()).append(v).append(kills);
 		for (Player p : players) {
 			sb.append(Protocol.SEP_ITEM).append(p.toState());
 		}
@@ -874,9 +890,9 @@ public class GameLoop extends Thread {
 			}
 			for (Weapon w : p.getWeapons()) {
 				if (w.getType() == Protocol.WEAPON_AREA) {
-					sb.append(Protocol.SEP_ITEM).append(Protocol.ITEM_WEAPON).append(v).append(Protocol.WEAPON_AREA).append(v)
-							.append(Math.round(p.getX())).append(v).append(Math.round(p.getY())).append(v)
-							.append(w.getRadius()).append(v).append(0);
+					sb.append(Protocol.SEP_ITEM).append(Protocol.ITEM_WEAPON).append(v).append(Protocol.WEAPON_AREA)
+							.append(v).append(Math.round(p.getX())).append(v).append(Math.round(p.getY()))
+							.append(v).append(w.getRadius()).append(v).append(0);
 				}
 			}
 		}

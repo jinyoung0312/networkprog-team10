@@ -34,7 +34,8 @@ public class Boss extends Monster {
 	private boolean landed = false; // 이번 틱에 착지했으면 true (게임 루프가 takeLanding()으로 읽고 충격파를 준다)
 
 	public Boss(int bossType, double x, double y) {
-		super(bossType, x, y, maxHpOf(bossType), Protocol.bossRadius(bossType), speedOf(bossType), damageOf(bossType), 0);
+		super(bossType, x, y, maxHpOf(bossType), Protocol.bossRadius(bossType),
+				speedOf(bossType), damageOf(bossType), 0);
 		this.bossType = bossType;
 		this.maxHp = maxHpOf(bossType);
 		this.speed = speedOf(bossType);
@@ -167,12 +168,13 @@ public class Boss extends Monster {
 		return landShow > 0 ? Protocol.BOSS_STATE_LAND : Protocol.BOSS_STATE_NORMAL;
 	}
 
-	// STATE의 B 항목: B,종류,x,y,체력,최대체력,상태. 점프 중에만 끝에 도착점 x,y를 붙인다 (피격 깜빡임은 클라이언트가 체력이 줄었는지로 판단한다)
+	// STATE의 B 항목: B,종류,x,y,체력,최대체력,상태
+	// 점프 중에만 끝에 도착점 x,y를 붙인다 (피격 깜빡임은 클라이언트가 체력이 줄었는지로 판단한다)
 	@Override
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		String s = Protocol.ITEM_BOSS + v + bossType + v + Math.round(x) + v + Math.round(y) + v + Math.max(getHp(), 0) + v
-				+ maxHp + v + state();
+		String s = Protocol.ITEM_BOSS + v + bossType + v + Math.round(x) + v + Math.round(y) + v
+				+ Math.max(getHp(), 0) + v + maxHp + v + state();
 		if (isJumping()) {
 			s += v + Math.round(toX) + v + Math.round(toY);
 		}

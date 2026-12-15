@@ -65,7 +65,8 @@ public class Breath {
 		return isFlame() ? age % Weapon.FLAME_HIT_EVERY == 0 : age == 0;
 	}
 
-	// 몬스터 m이 부채꼴에 닿는지: 원끼리 닿고(중심 거리 < 거리 + 몬스터 반지름), 몬스터 중심이 뿜는 방향의 좌우 fanHalf° 안
+	// 몬스터 m이 부채꼴에 닿는지: 원끼리 닿고(중심 거리 < 거리 + 몬스터 반지름),
+	// 몬스터 중심이 뿜는 방향의 좌우 fanHalf° 안
 	public boolean covers(Monster m) {
 		double dx = m.getX() - owner.getX(), dy = m.getY() - owner.getY();
 		double dist = Math.sqrt(dx * dx + dy * dy);
@@ -82,7 +83,7 @@ public class Breath {
 	// STATE의 W 항목: W,종류,x,y,거리,각도,폭 (폭: 부채꼴 전체 각도(도))
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
-		return Protocol.ITEM_WEAPON + v + type + v + Math.round(owner.getX()) + v + Math.round(owner.getY()) + v + radius
-				+ v + angle + v + (fanHalf * 2);
+		return Protocol.ITEM_WEAPON + v + type + v + Math.round(owner.getX()) + v + Math.round(owner.getY()) + v
+				+ radius + v + angle + v + (fanHalf * 2);
 	}
 }

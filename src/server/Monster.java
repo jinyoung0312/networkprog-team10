@@ -15,7 +15,8 @@ public class Monster {
 	public static final double WAVE_AMPLITUDE = 24;
 	public static final int WAVE_PERIOD_TICKS = 30;
 
-	// 블레이드 나이트 돌진: 120px 안에 들어오면 0.5초 멈춘 뒤, 0.33초 동안 속도 8.0으로 돌진, 그 뒤 1초는 다시 돌진하지 않음
+	// 블레이드 나이트 돌진: 120px 안에 들어오면 0.5초 멈춘 뒤,
+	// 0.33초 동안 속도 8.0으로 돌진, 그 뒤 1초는 다시 돌진하지 않음
 	public static final double DASH_TRIGGER_DIST = 120;
 	public static final int DASH_WINDUP_TICKS = 15;
 	public static final int DASH_TICKS = 10;
@@ -37,7 +38,8 @@ public class Monster {
 	private int hitTimer = 0; // 피격 표시가 남은 틱
 
 	// 아이스·파이어 (docs/game-design.md 4-2). 얼음과 화상은 서로 영향을 주지 않는다
-	protected int freezeTimer = 0; // 얼어 있는 남은 틱. 0보다 크면 움직이지 않고 닿아도 피해가 없다 (보스는 느려진 남은 틱)
+	// 얼어 있는 남은 틱. 0보다 크면 움직이지 않고 닿아도 피해가 없다 (보스는 느려진 남은 틱)
+	protected int freezeTimer = 0;
 	private int burnTimer = 0; // 화상이 남은 틱
 	private int burnDamage = 0; // 화상 피해 (Weapon.BURN_EVERY틱마다)
 	private Player burnOwner = null; // 화상을 입힌 플레이어 (결과 화면 통계에서 화상 피해를 이 사람 몫으로 센다)
@@ -299,7 +301,8 @@ public class Monster {
 		}
 	}
 
-	// STATE의 M 항목: M,종류,x,y,피격,얼음,화상 (피격: 최근 HIT_SHOW_TICKS 안에 무기에 맞았으면 1. 얼음·화상: 그 상태면 1)
+	// STATE의 M 항목: M,종류,x,y,피격,얼음,화상
+	// (피격: 최근 HIT_SHOW_TICKS 안에 무기에 맞았으면 1. 얼음·화상: 그 상태면 1)
 	public String toState() {
 		String v = Protocol.SEP_VALUE;
 		return Protocol.ITEM_MONSTER + v + type + v + Math.round(x) + v + Math.round(y) + v + (hitTimer > 0 ? 1 : 0) + v

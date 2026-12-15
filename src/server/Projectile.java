@@ -19,7 +19,8 @@ public class Projectile {
 	private final int damage; // 몬스터를 맞힐 때 주는 피해
 	private int life; // 남은 틱
 	private int pierceLeft; // 앞으로 더 맞힐 수 있는 몬스터 수. 0이 되면 사라진다
-	private final ArrayList<Monster> hit = new ArrayList<>(); // 이미 맞힌 몬스터 (관통할 때 같은 몬스터를 또 맞히지 않게)
+	// 이미 맞힌 몬스터 (관통할 때 같은 몬스터를 또 맞히지 않게)
+	private final ArrayList<Monster> hit = new ArrayList<>();
 
 	public Projectile(int type, int ownerId, double x, double y, double vx, double vy, int radius, int damage, int life,
 			int pierce) {

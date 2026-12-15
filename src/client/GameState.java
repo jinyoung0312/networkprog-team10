@@ -45,7 +45,8 @@ public class GameState {
 	public static class WeaponInfo {
 		public int type; // 종류 번호 (Protocol.WEAPON_*)
 		public int x, y;
-		public int radius; // 서버가 판정에 쓰는 크기(px): 투사체·커터·스파크는 반지름, 소드는 범위, 파이어·아이스는 거리
+		// 서버가 판정에 쓰는 크기(px): 투사체·커터·스파크는 반지름, 소드는 범위, 파이어·아이스는 거리
+		public int radius;
 		public int angle; // 방향(도, 0 = 오른쪽, 90 = 아래). 소드·파이어·아이스 (방향이 없는 무기는 0)
 		public int width; // 부채꼴 전체 각도(도). 파이어·아이스만 (값이 없으면 0)
 	}
@@ -59,7 +60,8 @@ public class GameState {
 		public int revive; // 부활 진행도 0~100
 	}
 
-	// STATE의 데이터 부분을 파싱한다. 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
+	// STATE의 데이터 부분을 파싱한다
+	// 예: "T,540,3,7,18,25;P,1,1020,980,85,100,R,A,0;P,2,…;M,1,1300,900,1;W,1,1060,960,6,0;G,1150,990"
 	// 모르는 항목은 건너뛰고, 항목 끝에 모르는 값이 더 붙어 있으면 무시한다
 	public static GameState parse(String data) {
 		GameState s = new GameState();

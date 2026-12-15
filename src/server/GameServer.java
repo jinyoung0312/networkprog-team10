@@ -27,7 +27,8 @@ public class GameServer {
 	// 한 연결에 보내지 못하고 쌓인 메시지가 이만큼(STATE 약 5초 분량)이면 받지 않는 연결로 보고 끊는다
 	private static final int MAX_QUEUED = 150;
 	private static final int SEND_DRAIN_MS = 500; // 퇴장할 때 남은 메시지(JOIN_FAIL 등)를 보내도록 기다리는 시간
-	// 참가(JOIN_OK) 전 연결이 이만큼 아무것도 보내지 않으면 끊는다 (접속만 하고 멈춘 연결이 연결 칸을 계속 차지하지 않게)
+	// 참가(JOIN_OK) 전 연결이 이만큼 아무것도 보내지 않으면 끊는다
+	// (접속만 하고 멈춘 연결이 연결 칸을 계속 차지하지 않게)
 	// 게임 클라이언트는 접속하자마자 JOIN을, 타이틀의 랭킹 연결은 RANK_REQ를 보내고 3초 안에 끊으므로 넉넉하다
 	private static final int PRE_JOIN_TIMEOUT_MS = 10000;
 
@@ -54,26 +55,26 @@ public class GameServer {
 			System.out.println("서버 시작 실패: " + e.getMessage());
 			return;
 		}
-		System.out.println("Game Server Running.. (port " + Protocol.PORT + ")");
+		System.out.println("게임 서버 시작 (포트 " + Protocol.PORT + ")");
 
 		while (true) {
 			try {
-				System.out.println("Waiting clients ...");
-				Socket client_socket = listener.accept(); // accept가 일어나기 전까지는 무한 대기
+				System.out.println("접속 대기 중");
+				Socket clientSocket = listener.accept(); // accept가 일어나기 전까지는 무한 대기
 				if (UserVec.size() >= MAX_CONN) { // 연결이 너무 많으면 더 받지 않는다 (참가 인원은 JOIN에서 센다)
-					System.out.println("정원 초과로 접속 거부 " + client_socket);
-					rejectFull(client_socket);
+					System.out.println("정원 초과로 접속 거부 " + clientSocket);
+					rejectFull(clientSocket);
 					continue;
 				}
-				System.out.println("새로운 접속 from " + client_socket);
-				UserService new_user = new UserService(client_socket); // 연결 1개당 수신 스레드 1개
-				UserVec.add(new_user);
+				System.out.println("새로운 접속 " + clientSocket);
+				UserService newUser = new UserService(clientSocket); // 연결 1개당 수신 스레드 1개
+				UserVec.add(newUser);
 				System.out.println("사용자 입장. 현재 접속 수 " + UserVec.size());
-				new_user.start();
+				newUser.start();
 			} catch (IOException e) {
-				System.out.println("!!!! accept 에러 발생... !!!!");
+				System.out.println("접속 받기(accept) 오류");
 				if (listener.isClosed()) {
-					break; // 서버소켓이 닫혔으면 접속 받기 종료
+					break; // 서버 소켓이 닫혔으면 접속 받기 종료
 				}
 			}
 		}
@@ -85,8 +86,10 @@ public class GameServer {
 		new Thread(() -> {
 			try (socket) { // 끝나면 소켓을 닫는다
 				socket.setSoTimeout(3000); // JOIN은 3초까지만 기다린다
-				BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-				BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+				BufferedReader in = new BufferedReader(
+						new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+				BufferedWriter out = new BufferedWriter(
+						new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 				try {
 					in.readLine(); // 보통 JOIN|. 내용과 상관없이 거절한다
 				} catch (SocketTimeoutException e) {
@@ -133,7 +136,8 @@ public class GameServer {
 	}
 
 	// 게임이 정상적으로 끝났을 때(클리어·게임 오버) 게임 루프가 부른다
-	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다 (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
+	// 게임 루프는 이것을 부르기 전에 isRunning()이 false가 되게 해 둔다
+	// (로비에서 바로 다시 준비하면 startGame()이 받아들이도록)
 	// result: CLEAR/FAIL, timeSec: 생존 시간(초), kills: 팀 처치 수, level: 도달 레벨
 	// stats: 플레이어별 통계 "ID,처치수,피해량,ID,처치수,피해량" (결과 화면에만 쓰고 기록 파일에는 넣지 않는다)
 	public void endGame(String result, int timeSec, int kills, int level, String stats) {
@@ -141,7 +145,8 @@ public class GameServer {
 		String msg = Protocol.GAMEOVER + Protocol.SEP_TYPE + result + v + timeSec + v + kills + v + level + v + stats;
 		System.out.println("게임 종료: " + msg);
 		WriteAll(msg); // GAMEOVER|결과,생존시간,처치수,레벨,ID,처치수,피해량,ID,처치수,피해량
-		// 닉네임은 게임을 시작할 때 읽어 둔 값을 쓴다 (끝나는 순간 나갔거나, 로비로 돌아가 닉네임을 바꿨어도 그 판의 이름으로)
+		// 닉네임은 게임을 시작할 때 읽어 둔 값을 쓴다
+		// (끝나는 순간 나갔거나, 로비로 돌아가 닉네임을 바꿨어도 그 판의 이름으로)
 		String[] names = gameNames;
 		String name1 = names[1];
 		String name2 = names[2];
@@ -221,8 +226,8 @@ public class GameServer {
 	class UserService extends Thread {
 		private BufferedReader in;
 		private BufferedWriter out;
-		private Socket client_socket;
-		private String UserName = ""; // 닉네임. READY에서 확정되면 LobbyManager가 넣는다
+		private Socket clientSocket;
+		private String userName = ""; // 닉네임. READY에서 확정되면 LobbyManager가 넣는다
 		private int playerId = 0; // 플레이어 ID (1 또는 2). 0이면 아직 참가(JOIN_OK) 전
 
 		// 보내기는 플레이어마다 따로 둔 송신 스레드가 한다. WriteOne은 대기열에 넣기만 하고 바로 돌아온다
@@ -232,11 +237,11 @@ public class GameServer {
 		private final Thread sender;
 		private volatile boolean closed = false; // 연결을 닫았으면 true (더 넣지 않는다)
 
-		public UserService(Socket client_socket) throws IOException {
-			this.client_socket = client_socket;
-			in = new BufferedReader(new InputStreamReader(client_socket.getInputStream(), StandardCharsets.UTF_8));
-			out = new BufferedWriter(new OutputStreamWriter(client_socket.getOutputStream(), StandardCharsets.UTF_8));
-			client_socket.setSoTimeout(PRE_JOIN_TIMEOUT_MS); // 참가하면 JOIN 분기에서 0(제한 없음)으로 되돌린다
+		public UserService(Socket clientSocket) throws IOException {
+			this.clientSocket = clientSocket;
+			in = new BufferedReader(new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8));
+			out = new BufferedWriter(new OutputStreamWriter(clientSocket.getOutputStream(), StandardCharsets.UTF_8));
+			clientSocket.setSoTimeout(PRE_JOIN_TIMEOUT_MS); // 참가하면 JOIN 분기에서 0(제한 없음)으로 되돌린다
 			sender = new Thread(this::sendLoop, "sender");
 			sender.setDaemon(true);
 			sender.start();
@@ -253,11 +258,11 @@ public class GameServer {
 
 		// 닉네임은 로비 처리(LobbyManager)가 READY에서 확정되면 넣고, 퇴장 로그·랭킹 저장에서 읽는다
 		public void setUserName(String name) {
-			UserName = name;
+			userName = name;
 		}
 
 		public String getUserName() {
-			return UserName;
+			return userName;
 		}
 
 		// 퇴장 처리. 이 플레이어의 수신 스레드(run)에서만 부른다
@@ -276,7 +281,7 @@ public class GameServer {
 					// 기다리지 않고 닫는다
 				}
 				closeSocket(); // 소켓을 닫으면 in, out 스트림도 함께 닫히고, 막혀 있던 송신 스레드도 끝난다
-				System.out.println("사용자 퇴장 " + UserName + ". 현재 접속 수 " + UserVec.size());
+				System.out.println("사용자 퇴장 " + userName + ". 현재 접속 수 " + UserVec.size());
 				// 참가(JOIN_OK)한 플레이어가 나가면 게임을 먼저 멈춘다. 랭킹만 보고 나간 연결(ID 0)은 게임과 상관없다
 				if (getPlayerId() > 0) {
 					stopGame();
@@ -296,7 +301,7 @@ public class GameServer {
 				return;
 			}
 			if (sendQueue.size() >= MAX_QUEUED) {
-				System.out.println("보내지 못한 메시지가 " + MAX_QUEUED + "개 쌓여 연결을 끊음 " + client_socket);
+				System.out.println("보내지 못한 메시지가 " + MAX_QUEUED + "개 쌓여 연결을 끊음 " + clientSocket);
 				closeSocket();
 				return;
 			}
@@ -316,7 +321,7 @@ public class GameServer {
 				}
 			} catch (IOException e) {
 				if (!closed) {
-					System.out.println("out.write() error");
+					System.out.println("송신 오류 " + clientSocket);
 				}
 				// 여기서 바로 퇴장 처리하지 않고 소켓만 닫는다. 수신 스레드가 readLine 오류로 logout()을 부른다
 				closeSocket();
@@ -329,7 +334,7 @@ public class GameServer {
 		private void closeSocket() {
 			closed = true;
 			try {
-				client_socket.close();
+				clientSocket.close();
 			} catch (IOException e) {
 				// 닫는 중 오류는 무시
 			}
@@ -340,7 +345,7 @@ public class GameServer {
 				try {
 					String msg = in.readLine();
 					if (msg == null) { // 클라이언트가 연결을 끊음
-						System.out.println("클라이언트 연결 종료 " + client_socket);
+						System.out.println("클라이언트 연결 종료 " + clientSocket);
 						logout();
 						break;
 					}
@@ -366,13 +371,13 @@ public class GameServer {
 							}
 						}
 						if (full) {
-							System.out.println("참가 인원 초과로 JOIN 거절 " + client_socket);
+							System.out.println("참가 인원 초과로 JOIN 거절 " + clientSocket);
 							WriteOne(Protocol.JOIN_FAIL + Protocol.SEP_TYPE + Protocol.FAIL_FULL);
 							logout();
 							return; // 소켓을 닫았으므로 수신 스레드 종료
 						}
 						if (getPlayerId() > 0) {
-							client_socket.setSoTimeout(0); // 참가했으면 로비·게임에서 오래 조용해도 끊지 않는다
+							clientSocket.setSoTimeout(0); // 참가했으면 로비·게임에서 오래 조용해도 끊지 않는다
 						}
 						break;
 					}
@@ -397,7 +402,8 @@ public class GameServer {
 						}
 						break;
 					}
-					case Protocol.RANK_REQ: // 랭킹 요청 → 요청한 연결에 RANK로 답장 (타이틀에서는 JOIN 없이 보내므로 참가 전에도 답한다)
+					case Protocol.RANK_REQ:
+						// 랭킹 요청 → 요청한 연결에 RANK로 답장 (타이틀에서는 JOIN 없이 보내므로 참가 전에도 답한다)
 						WriteOne(Protocol.RANK + Protocol.SEP_TYPE + ranking.topRanks()); // 기록이 없으면 RANK|
 						break;
 					case Protocol.QUIT: // 나가기
@@ -408,11 +414,12 @@ public class GameServer {
 					}
 				} catch (SocketTimeoutException e) {
 					// 참가 전 연결만 시간 제한이 있다 (참가하면 0으로 되돌림)
-					System.out.println("참가 전 연결이 " + PRE_JOIN_TIMEOUT_MS / 1000 + "초 동안 조용해서 끊음 " + client_socket);
+					System.out.println("참가 전 연결이 " + PRE_JOIN_TIMEOUT_MS / 1000 + "초 동안 조용해서 끊음 "
+							+ clientSocket);
 					logout();
 					break;
 				} catch (IOException e) {
-					System.out.println("in.readLine() error");
+					System.out.println("수신 오류 " + clientSocket);
 					logout();
 					break;
 				} catch (RuntimeException e) {

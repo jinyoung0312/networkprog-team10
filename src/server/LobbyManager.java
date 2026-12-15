@@ -11,10 +11,10 @@ import server.GameServer.UserService;
 // 참가(JOIN), 닉네임·색·시작 무기 선택과 준비(READY), 퇴장을 처리하고 게임 시작 시점을 정한다
 // 닉네임은 UserService(setUserName)에, 색·시작 무기·준비 여부는 여기(Slot)에 보관한다
 //
-// 여러 UserService 스레드가 동시에 부르므로 로비 정보는 synchronized 안에서만 읽고 바꾼다.
-// LOBBY 등 메시지도 잠금 안에서 보낸다. 그래야 두 사람이 거의 동시에 바꿔도 바뀐 순서대로 LOBBY가 나간다.
-// WriteOne은 송신 대기열에 넣기만 하고 바로 돌아오므로 잠금 안에서 보내도 오래 막히지 않는다.
-// startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다.
+// 여러 UserService 스레드가 동시에 부르므로 로비 정보는 synchronized 안에서만 읽고 바꾼다
+// LOBBY 등 메시지도 잠금 안에서 보낸다. 그래야 두 사람이 거의 동시에 바꿔도 바뀐 순서대로 LOBBY가 나간다
+// WriteOne은 송신 대기열에 넣기만 하고 바로 돌아오므로 잠금 안에서 보내도 오래 막히지 않는다
+// startGame()만은 게임 쪽이 getColor/getWeapon으로 다시 잠금을 잡으므로 밖에서 부른다
 public class LobbyManager {
 
 	// 고를 수 있는 색(캐릭터 코드)과 시작 무기. 로비 화면 client/LobbyPanel의 COLORS·WEAPONS와 같은 목록으로 둔다

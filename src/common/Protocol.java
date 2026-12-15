@@ -2,7 +2,8 @@
 
 package common;
 
-// 메시지 종류, 구분 문자, 코드 값을 모아 둔다. 형식과 전송 시점은 docs/protocol.md, 코드 값의 뜻과 수치는 docs/game-design.md를 따른다
+// 메시지 종류, 구분 문자, 코드 값을 모아 둔다
+// 형식과 전송 시점은 docs/protocol.md, 코드 값의 뜻과 수치는 docs/game-design.md를 따른다
 // 서버와 클라이언트는 메시지 종류 문자열을 직접 쓰지 않고 여기 상수만 쓴다
 public class Protocol {
 
@@ -33,13 +34,16 @@ public class Protocol {
 	public static final String START = "START"; // 게임 시작 (서버 → 모두)
 	public static final String INPUT = "INPUT"; // 이동 방향 (클라이언트 → 서버)
 	public static final String STATE = "STATE"; // 게임 상태 (서버 → 모두)
-	public static final String LEVELUP = "LEVELUP"; // 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류,제한시간(초) (서버 → 각 플레이어)
+	// 레벨업·보물상자, 레벨,후보1,후보2,후보3,레벨1,레벨2,레벨3,종류,제한시간(초) (서버 → 각 플레이어)
+	public static final String LEVELUP = "LEVELUP";
 	public static final String SELECT = "SELECT"; // 고른 후보 번호 1~3 (클라이언트 → 서버)
 	public static final String RESUME = "RESUME"; // 게임 재개 (서버 → 모두)
-	public static final String GAMEOVER = "GAMEOVER"; // 게임 종료, 결과,생존시간,처치수,레벨,ID,처치수,피해량,ID,처치수,피해량 (서버 → 모두)
+	// 게임 종료, 결과,생존시간,처치수,레벨,ID,처치수,피해량,ID,처치수,피해량 (서버 → 모두)
+	public static final String GAMEOVER = "GAMEOVER";
 
 	// 메시지 종류 (랭킹)
-	public static final String RANK_REQ = "RANK_REQ"; // 랭킹 요청 (클라이언트 → 서버, 로비 또는 타이틀. 타이틀은 JOIN 없이 보냄)
+	// 랭킹 요청 (클라이언트 → 서버, 로비 또는 타이틀. 타이틀은 JOIN 없이 보냄)
+	public static final String RANK_REQ = "RANK_REQ";
 	public static final String RANK = "RANK"; // 랭킹 목록 순위,팀,결과,생존시간,처치수;… (서버 → 요청자)
 
 	// GAMEOVER 결과
@@ -63,8 +67,10 @@ public class Protocol {
 	// STATE 항목 종류 (항목 맨 앞 글자)
 	public static final String ITEM_TEAM = "T"; // 팀 정보
 	public static final String ITEM_PLAYER = "P"; // 플레이어
-	public static final String ITEM_MONSTER = "M"; // 몬스터: M,종류,x,y,피격,얼음,화상 (피격: 최근 3틱 안에 무기에 맞았으면 1, 얼음·화상: 그 상태면 1)
-	public static final String ITEM_WEAPON = "W"; // 무기 오브젝트: W,종류,x,y,반지름,각도[,폭] (방향이 없는 무기는 각도 0. 불 뿜기·냉기만 끝에 부채꼴 폭(도))
+	// 몬스터: M,종류,x,y,피격,얼음,화상 (피격: 최근 3틱 안에 무기에 맞았으면 1, 얼음·화상: 그 상태면 1)
+	public static final String ITEM_MONSTER = "M";
+	// 무기 오브젝트: W,종류,x,y,반지름,각도[,폭] (방향이 없는 무기는 각도 0. 불 뿜기·냉기만 끝에 부채꼴 폭(도))
+	public static final String ITEM_WEAPON = "W";
 	public static final String ITEM_GEM = "G"; // 경험치 보석: G,x,y
 	public static final String ITEM_BOSS = "B"; // 보스: B,종류,x,y,체력,최대체력,상태 (점프 중에만 끝에 도착점 x,y)
 
@@ -89,7 +95,8 @@ public class Protocol {
 	public static final int BOSS_STATE_DASH = 1; // 대시 베기 중 (보스 1)
 	public static final int BOSS_STATE_JUMP = 2; // 점프 중, 닿아도 피해 없음 (보스 2)
 	public static final int BOSS_STATE_LAND = 3; // 막 착지해 충격파를 낸 직후 (보스 2, 충격파 그리기용)
-	public static final int BOSS_SHOCK_RANGE = 110; // 보스 2 착지 충격파 범위(px). 서버 판정과 화면의 충격파 원이 같은 값을 쓴다
+	// 보스 2 착지 충격파 범위(px). 서버 판정과 화면의 충격파 원이 같은 값을 쓴다
+	public static final int BOSS_SHOCK_RANGE = 110;
 
 	// LEVELUP의 마지막 값: 무엇 때문에 고르는지
 	public static final int PICK_LEVELUP = 0; // 레벨업
