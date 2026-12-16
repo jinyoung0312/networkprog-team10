@@ -5,7 +5,9 @@ package client;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
@@ -29,7 +31,7 @@ public class Assets {
 		loadOne("player_C4.png");
 		loadOne("grave.png");
 		loadOne("background.png");
-		loadOne("background_night.png"); // 밤 바닥 (P3, 없으면 밤에도 낮 바닥)
+		loadOne("background_night.png"); // 밤 바닥 (없으면 밤에도 낮 바닥)
 		loadOne("title_bg.png"); // 화면 배경 (접속·메인, 로비, 랭킹)
 		loadOne("lobby_bg.png");
 		loadOne("ranking_bg.png");
@@ -40,8 +42,8 @@ public class Assets {
 		loadOne("weapon_1.png");
 		loadOne("weapon_2.png");
 		loadOne("weapon_4.png");
-		loadOne("weapon_5.png"); // 파이어 불꽃 (P3)
-		loadOne("weapon_6.png"); // 아이스 입김 (P3)
+		loadOne("weapon_5.png"); // 파이어 불꽃
+		loadOne("weapon_6.png"); // 아이스 입김
 		loadOne("gem.png");
 		for (int n = 1; n <= 4; n++) { // 캐릭터·몬스터 걷기 프레임 (있는 장수만큼)
 			loadWalk("player_C" + n);
@@ -54,7 +56,7 @@ public class Assets {
 	// 걷기 프레임: 이름_walk1.png부터 차례로 읽고, 처음으로 없는 번호에서 멈춘다 (assets/README.md 규칙 6)
 	// 걷기 프레임은 없어도 되는 그림이라 없을 때 로그를 남기지 않는다
 	private static void loadWalk(String base) {
-		java.util.List<BufferedImage> frames = new java.util.ArrayList<>();
+		List<BufferedImage> frames = new ArrayList<>();
 		for (int k = 1; k <= MAX_WALK_FRAMES; k++) {
 			File f = new File(DIR + base + "_walk" + k + ".png");
 			if (!f.exists()) {
@@ -117,7 +119,7 @@ public class Assets {
 		return images.get("monster_" + type + ".png");
 	}
 
-	// 무기 오브젝트 그림. type은 종류 번호 1, 2, 4 (스파크 3은 그림 없이 원으로 그린다. 없으면 null)
+	// 무기 오브젝트 그림. type은 종류 번호 1, 2, 4, 5, 6 (스파크 3은 그림 없이 원으로 그린다. 없으면 null)
 	public static BufferedImage weapon(int type) {
 		return images.get("weapon_" + type + ".png");
 	}
@@ -146,7 +148,7 @@ public class Assets {
 	}
 
 	// 얼음·화상 덧칠 그림: 원래 그림 위에 색을 반쯤 섞는다 (투명도는 그대로). 그림마다·색마다 한 번만 만든다
-	// (game-design 9-4: 그림 파일을 따로 두지 않고 Assets가 만든다)
+	// (docs/game-design.md 9-4: 그림 파일을 따로 두지 않고 Assets가 만든다)
 	private static final Map<BufferedImage, BufferedImage> icy = new HashMap<>();
 	private static final Map<BufferedImage, BufferedImage> fiery = new HashMap<>();
 
@@ -158,8 +160,8 @@ public class Assets {
 		return tinted(img, fiery, 255, 120, 30, 0.45);
 	}
 
-	private static BufferedImage tinted(BufferedImage img, Map<BufferedImage, BufferedImage> cache, int tr, int tg, int tb,
-			double k) {
+	private static BufferedImage tinted(BufferedImage img, Map<BufferedImage, BufferedImage> cache,
+			int tr, int tg, int tb, double k) {
 		BufferedImage t = cache.get(img);
 		if (t == null) {
 			t = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_ARGB);
@@ -178,7 +180,7 @@ public class Assets {
 		return t;
 	}
 
-	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, game-design 9-3)
+	// 피격 깜빡임용 하얀 실루엣: 같은 모양을 흰색으로 칠한 그림 (그림 파일을 따로 두지 않는다, docs/game-design.md 9-3)
 	// 처음 부를 때 한 번 만들어 보관한다. 화면 스레드에서만 부른다
 	public static BufferedImage white(BufferedImage img) {
 		BufferedImage w = whites.get(img);

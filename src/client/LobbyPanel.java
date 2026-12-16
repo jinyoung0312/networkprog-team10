@@ -122,7 +122,7 @@ public class LobbyPanel extends BackgroundPanel {
 				colorButtons[card][i].setBounds(area(bx, 478, bx + bw, 520));
 				colorButtons[card][i].setFont(small);
 			}
-			// 능력 6개: 3×2 (2×2였을 때와 같은 높이 안에 들어가게 한 줄에 3개)
+			// 능력 6개: 3×2 (카드 아래쪽 칸에 들어가게 한 줄에 3개)
 			int ww = (CARD_W - 40 - gap * 2) / 3;
 			for (int i = 0; i < WEAPONS.length; i++) {
 				int bx = x + 20 + (i % 3) * (ww + gap);
@@ -332,7 +332,8 @@ public class LobbyPanel extends BackgroundPanel {
 			int x = (getWidth() - w) / 2;
 			g.setColor(new Color(30, 30, 60, 170));
 			g.fillRoundRect(x, r.y, w, r.height, r.height, r.height);
-			g.setColor(error != null ? new Color(255, 150, 150) : notice != null ? new Color(255, 225, 120) : Color.WHITE);
+			g.setColor(error != null ? new Color(255, 150, 150)
+					: notice != null ? new Color(255, 225, 120) : Color.WHITE);
 			g.drawString(status, (getWidth() - fm.stringWidth(status)) / 2, r.y + (r.height + fm.getAscent()) / 2 - 2);
 		}
 	}
@@ -380,7 +381,8 @@ public class LobbyPanel extends BackgroundPanel {
 		// 닉네임 (내 카드는 입력칸, 상대 카드는 글자)
 		if (!mine) {
 			g.setFont(UiFont.of(Font.BOLD, (int) Math.round(24 * s)));
-			centered(g, e.name.isEmpty() ? "(닉네임 미정)" : e.name, cx, 434, e.name.isEmpty() ? new Color(160, 150, 150) : INK);
+			boolean noName = e.name.isEmpty();
+			centered(g, noName ? "(닉네임 미정)" : e.name, cx, 434, noName ? new Color(160, 150, 150) : INK);
 		}
 
 		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(19 * s)));
@@ -389,7 +391,8 @@ public class LobbyPanel extends BackgroundPanel {
 
 		// 준비 상태
 		g.setFont(UiFont.of(Font.BOLD, (int) Math.round(26 * s)));
-		centered(g, e.ready ? "준비 완료!" : "준비 중", cx, 708, e.ready ? new Color(40, 150, 70) : new Color(150, 140, 140));
+		centered(g, e.ready ? "준비 완료!" : "준비 중", cx, 708,
+				e.ready ? new Color(40, 150, 70) : new Color(150, 140, 140));
 	}
 
 	// 그림 좌표 (cx, baseY)를 기준으로 가운데 맞춤 글자
