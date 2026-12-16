@@ -480,8 +480,9 @@ public class GamePanel extends JPanel {
 	}
 
 	// 카드를 고른다: SELECT|번호를 보내고 "동료 선택 대기 중"으로 바꾼다. 한 번만 고를 수 있다
+	// 남은 시간이 0이면 고르지 않는다. 서버가 이미 무작위로 골랐으므로, 보내도 무시되는데 화면에는 "선택함"이 남는다
 	private void choose(int n) {
-		if (choices == null || chosen != 0 || n < 1 || n > choices.length) {
+		if (choices == null || chosen != 0 || n < 1 || n > choices.length || pickTimeUp()) {
 			return;
 		}
 		chosen = n;
@@ -500,9 +501,14 @@ public class GamePanel extends JPanel {
 		return new Rectangle(x0 + i * (w + gap), y, w, h);
 	}
 
+	// 고를 수 있는 시간이 지났는지 (제한 시간을 받지 않았으면 false)
+	private boolean pickTimeUp() {
+		return pickDeadline != 0 && System.currentTimeMillis() >= pickDeadline;
+	}
+
 	// (x, y)에 있는 카드 번호 1~3 (없거나 창이 닫혀 있으면 0)
 	private int cardAt(int x, int y) {
-		if (choices == null || chosen != 0) {
+		if (choices == null || chosen != 0 || pickTimeUp()) {
 			return 0;
 		}
 		for (int i = 0; i < choices.length; i++) {
@@ -551,7 +557,8 @@ public class GamePanel extends JPanel {
 		long leftMs = Math.max(0, pickDeadline - System.currentTimeMillis());
 		int sec = (int) ((leftMs + 999) / 1000); // 올림 (0.2초 남았으면 1초)
 		String text = chosen != 0 ? "남은 시간 " + sec + "초"
-				: "남은 시간 " + sec + "초 · 시간이 지나면 무작위로 골라져요";
+				: leftMs == 0 ? "시간이 지나 무작위로 고르는 중..."
+						: "남은 시간 " + sec + "초 · 시간이 지나면 무작위로 골라져요";
 		Rectangle last = cardRect(0);
 		int y = last.y + last.height + 34;
 		g.setFont(UiFont.of(Font.BOLD, 16));
@@ -569,7 +576,7 @@ public class GamePanel extends JPanel {
 		Rectangle r = cardRect(i);
 		boolean picked = chosen == i + 1;
 		boolean dim = chosen != 0 && !picked; // 고른 뒤 나머지 카드는 흐리게
-		boolean hot = chosen == 0 && hover == i + 1;
+		boolean hot = chosen == 0 && hover == i + 1 && !pickTimeUp();
 		int lift = hot ? 6 : 0; // 마우스를 올리면 살짝 위로
 
 		g.setColor(new Color(110, 70, 30));
