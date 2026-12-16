@@ -39,6 +39,7 @@ public class GameLoop extends Thread {
 	private static final int[] BOSS_TYPES = { Protocol.BOSS_DASHER, Protocol.BOSS_JUMPER };
 	// 플레이어에게서 이만큼 떨어진 곳에 생성 (화면 960×644 밖. 다른 플레이어가 80px 옆에 있어도 밖이 되도록)
 	public static final int SPAWN_DIST = 700;
+	private static final int SPAWN_TRIES = 20; // 생성 방향이 맵 밖이면 다시 뽑는 횟수 (모서리에서도 거의 다 찾는다)
 
 	// 경험치
 	// 맵에 있을 수 있는 최대 보석 수 (STATE 크기 제한). 꽉 차면 경험치가 바로 팀에 들어간다
@@ -70,6 +71,12 @@ public class GameLoop extends Thread {
 	private final Object selectLock = new Object();
 	private final String[][] candidates; // 플레이어별 이번 후보 3개. null이면 레벨업 중이 아님
 	private final int[] selected; // 플레이어별 고른 번호 1~3. 0이면 아직 안 고름
+	// 시간이 지나 서버가 대신 골라 준 플레이어가 마지막 순간에 누른 SELECT는 다음 LEVELUP이 열린 뒤에 올 수 있다.
+	// SELECT에는 어느 창의 답인지 없으므로, 대신 골라 준 플레이어는 다음 LEVELUP을 보낸 뒤 잠깐 온 SELECT를 무시한다
+	// (사람이 새 창을 보고 그 안에 고르기는 어렵다)
+	private static final long LATE_SELECT_MS = 500;
+	private final boolean[] autoPicked; // 지난 선택을 서버가 대신 골랐는지
+	private final long[] lateUntil; // 이 시각(ms) 전에 온 SELECT는 지난 창의 늦은 답으로 보고 무시. 0이면 없음
 	// 레벨업 선택 제한 시간: 한 명이 고르지 않고 자리를 비워도 게임이 계속 멈춰 있지 않게 한다
 	// (docs/game-design.md 6장)
 	// 시간이 지나면 아직 고르지 않은 사람의 후보 3개 중 하나를 무작위로 고른다 (TFT 증강 선택과 같은 방식)
@@ -94,6 +101,8 @@ public class GameLoop extends Thread {
 		}
 		candidates = new String[players.length][];
 		selected = new int[players.length];
+		autoPicked = new boolean[players.length];
+		lateUntil = new long[players.length];
 	}
 
 	public boolean isRunning() {
@@ -161,8 +170,17 @@ public class GameLoop extends Thread {
 		}
 		synchronized (selectLock) {
 			if (candidates[i] == null) {
+				autoPicked[i] = false; // 늦은 SELECT가 다음 창이 열리기 전에 왔으면 더 거를 것이 없다
 				System.out.println("레벨업 중이 아니라 SELECT 무시: ID " + playerId);
 				return;
+			}
+			if (lateUntil[i] != 0) {
+				boolean late = System.currentTimeMillis() < lateUntil[i];
+				lateUntil[i] = 0; // 늦은 SELECT는 하나뿐이므로 한 번만 거른다
+				if (late) {
+					System.out.println("지난 레벨업 창의 늦은 SELECT 무시: ID " + playerId);
+					return;
+				}
 			}
 			if (selected[i] != 0) {
 				System.out.println("이미 고른 플레이어의 SELECT 무시: ID " + playerId);
@@ -393,11 +411,15 @@ public class GameLoop extends Thread {
 		paused = true;
 		pickTicks = 0;
 		String[][] sent = new String[players.length][];
+		long now = System.currentTimeMillis();
 		synchronized (selectLock) {
 			for (int i = 0; i < players.length; i++) {
 				candidates[i] = rollCandidates(players[i]); // 쓰러진 플레이어도 고른다
 				selected[i] = 0;
 				sent[i] = candidates[i];
+				// 지난번에 대신 골라 줬으면 그 사이 늦게 오는 SELECT를 이번 창의 답으로 받지 않는다
+				lateUntil[i] = autoPicked[i] ? now + LATE_SELECT_MS : 0;
+				autoPicked[i] = false;
 			}
 		}
 		System.out.println((pick == Protocol.PICK_CHEST ? "보물상자: Lv " : "레벨업: ") + level + " (게임 일시정지)");
@@ -444,6 +466,7 @@ public class GameLoop extends Thread {
 					return; // 아직 안 고른 사람이 있다
 				}
 				selected[i] = random.nextInt(candidates[i].length) + 1;
+				autoPicked[i] = true;
 				System.out.println("선택 시간 초과: ID " + players[i].getId() + " 후보 " + selected[i]
 						+ "번 자동 선택");
 			}
@@ -759,14 +782,8 @@ public class GameLoop extends Thread {
 				return; // 모두 쓰러졌으면 만들지 않는다
 			}
 			int type = randomMonsterType(STAGE_RATE[s]);
-			int r = Protocol.monsterRadius(type);
-			double angle = random.nextDouble() * Math.PI * 2; // 원 위의 아무 방향
-			double x = target.getX() + Math.cos(angle) * SPAWN_DIST;
-			double y = target.getY() + Math.sin(angle) * SPAWN_DIST;
-			// 맵 밖이면 맵 가장자리로 당긴다 (가장자리에 붙어 있으면 화면 안에 생길 수도 있다)
-			x = clampToMap(x, r, MAP_W);
-			y = clampToMap(y, r, MAP_H);
-			monsters.add(new Monster(type, x, y, hpScale, random.nextInt(Monster.WAVE_PERIOD_TICKS)));
+			double[] p = spawnPoint(target, Protocol.monsterRadius(type));
+			monsters.add(new Monster(type, p[0], p[1], hpScale, random.nextInt(Monster.WAVE_PERIOD_TICKS)));
 		}
 	}
 
@@ -781,13 +798,28 @@ public class GameLoop extends Thread {
 				return; // 모두 쓰러졌으면 만들지 않는다 (곧 게임 오버)
 			}
 			bossSpawned[i] = true;
-			int r = Protocol.bossRadius(BOSS_TYPES[i]);
-			double angle = random.nextDouble() * Math.PI * 2;
-			double x = clampToMap(target.getX() + Math.cos(angle) * SPAWN_DIST, r, MAP_W);
-			double y = clampToMap(target.getY() + Math.sin(angle) * SPAWN_DIST, r, MAP_H);
-			monsters.add(new Boss(BOSS_TYPES[i], x, y));
+			double[] p = spawnPoint(target, Protocol.bossRadius(BOSS_TYPES[i]));
+			monsters.add(new Boss(BOSS_TYPES[i], p[0], p[1]));
 			System.out.println("보스 등장: 종류 " + BOSS_TYPES[i]);
 		}
+	}
+
+	// 플레이어에게서 SPAWN_DIST 떨어진 곳 중 반지름 r인 몸이 맵 안에 들어가는 점을 고른다
+	// 맵 밖 점을 가장자리로 당기면 가장자리에 선 플레이어 바로 위에 생기므로, 맵 밖이면 방향을 다시 뽑는다
+	private double[] spawnPoint(Player target, int r) {
+		for (int k = 0; k < SPAWN_TRIES; k++) {
+			double angle = random.nextDouble() * Math.PI * 2; // 원 위의 아무 방향
+			double x = target.getX() + Math.cos(angle) * SPAWN_DIST;
+			double y = target.getY() + Math.sin(angle) * SPAWN_DIST;
+			if (x >= r && x <= MAP_W - r && y >= r && y <= MAP_H - r) {
+				return new double[] { x, y };
+			}
+		}
+		// 계속 맵 밖이면 맵 가운데 쪽으로 정한다 (맵이 SPAWN_DIST의 2배보다 커서 이 방향은 맵 안이다)
+		double angle = Math.atan2(MAP_H / 2.0 - target.getY(), MAP_W / 2.0 - target.getX());
+		return new double[] {
+				clampToMap(target.getX() + Math.cos(angle) * SPAWN_DIST, r, MAP_W),
+				clampToMap(target.getY() + Math.sin(angle) * SPAWN_DIST, r, MAP_H) };
 	}
 
 	// 보스 2가 착지하면 충격파 범위 안의 살아 있는 플레이어에게 피해 (맞은 직후 무적이면 안 맞는다)
