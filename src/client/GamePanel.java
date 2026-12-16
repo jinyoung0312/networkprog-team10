@@ -815,7 +815,8 @@ public class GamePanel extends JPanel {
 
 		drawMap(g, camX, camY, nightLevel(s));
 
-		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
+		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 파이어·아이스 부채꼴 → 플레이어 → 투사체
+		// (나중에 그린 것이 위에 보인다. 부채꼴은 몬스터는 덮되 플레이어는 가리지 않는다)
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_AREA) {
 				drawWeapon(g, w, camX, camY, s);
@@ -834,6 +835,11 @@ public class GamePanel extends JPanel {
 		for (BossInfo b : s.bosses) {
 			drawBoss(g, b, camX, camY, s);
 		}
+		for (WeaponInfo w : s.weapons) {
+			if (isBreath(w)) {
+				drawWeapon(g, w, camX, camY, s);
+			}
+		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
 		for (PlayerInfo p : s.players) {
@@ -846,7 +852,7 @@ public class GamePanel extends JPanel {
 		}
 		drawLabels(g, s, camX, camY); // 이름표는 두 몸통을 다 그린 뒤에 (서로 가리지 않게)
 		for (WeaponInfo w : s.weapons) {
-			if (w.type != Protocol.WEAPON_AREA) {
+			if (w.type != Protocol.WEAPON_AREA && !isBreath(w)) {
 				drawWeapon(g, w, camX, camY, s);
 			}
 		}
@@ -1303,6 +1309,10 @@ public class GamePanel extends JPanel {
 			}
 		}
 		return near != null && near.x < x;
+	}
+
+	private static boolean isBreath(WeaponInfo w) { // 파이어·아이스 부채꼴
+		return w.type == Protocol.WEAPON_FLAME || w.type == Protocol.WEAPON_FREEZE;
 	}
 
 	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY, GameState s) {
