@@ -27,7 +27,8 @@ public class ConnectPanel extends BackgroundPanel {
 	private final MenuButton connectButton;
 	private final JLabel statusLabel = new JLabel(" ", SwingConstants.CENTER);
 
-	// onStart: 입력한 서버 주소로 접속 시작 (GameClient), onRanking: 입력한 서버 주소에서 랭킹 받아 보기, onExit: 프로그램 종료
+	// onStart: 입력한 서버 주소로 접속 시작 (GameClient),
+	// onRanking: 입력한 서버 주소에서 랭킹 받아 보기, onExit: 프로그램 종료
 	public ConnectPanel(Consumer<String> onStart, Consumer<String> onRanking, Runnable onExit) {
 		super(Assets.titleBg(), new Color(70, 60, 150), new Color(60, 140, 80));
 		boolean img = hasImage();
