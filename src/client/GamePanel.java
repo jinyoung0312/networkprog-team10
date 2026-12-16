@@ -957,11 +957,16 @@ public class GamePanel extends JPanel {
 		String label = p.id == myId ? "내 무덤" : "P" + p.id + (p.down ? " · 부활 필요" : "");
 		g.setFont(UiFont.of(Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
-		int lx = (int) (ax - Math.cos(angle) * 34) - fm.stringWidth(label) / 2; // 화살표보다 화면 안쪽에
-		int ly = (int) (ay - Math.sin(angle) * 26) + 4;
-		lx = Math.max(4, Math.min(getWidth() - fm.stringWidth(label) - 4, lx));
+		int tw = fm.stringWidth(label), boxW = tw + 10, boxH = fm.getHeight() + 2;
+		// 글자 상자를 화살표보다 화면 안쪽에 둔다. 상자가 길어질수록 그 방향으로 더 떨어뜨려
+		// 화살표(중심에서 약 20px)와 겹치지 않게 한다
+		double ux = -Math.cos(angle), uy = -Math.sin(angle);
+		double d = 22 + Math.abs(ux) * boxW / 2.0 + Math.abs(uy) * boxH / 2.0;
+		int boxX = (int) (ax + ux * d - boxW / 2.0), boxY = (int) (ay + uy * d - boxH / 2.0);
+		boxX = Math.max(4, Math.min(getWidth() - boxW - 4, boxX));
+		int lx = boxX + 5, ly = boxY + 2 + fm.getAscent();
 		g.setColor(new Color(0, 0, 0, 140));
-		g.fillRoundRect(lx - 5, ly - fm.getAscent() - 2, fm.stringWidth(label) + 10, fm.getHeight() + 2, 8, 8);
+		g.fillRoundRect(boxX, boxY, boxW, boxH, 8, 8);
 		g.setColor(p.down && p.id != myId ? new Color(255, 150, 150) : Color.WHITE);
 		g.drawString(label, lx, ly);
 	}
