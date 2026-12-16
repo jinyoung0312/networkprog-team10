@@ -815,7 +815,8 @@ public class GamePanel extends JPanel {
 
 		drawMap(g, camX, camY, nightLevel(s));
 
-		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 플레이어 → 투사체 (나중에 그린 것이 위에 보인다)
+		// 그리는 순서: 바닥 → 범위 공격 → 몬스터 → 파이어·아이스 부채꼴 → 플레이어 → 투사체
+		// (나중에 그린 것이 위에 보인다. 부채꼴은 몬스터는 덮되 플레이어는 가리지 않는다)
 		for (WeaponInfo w : s.weapons) {
 			if (w.type == Protocol.WEAPON_AREA) {
 				drawWeapon(g, w, camX, camY, s);
@@ -834,6 +835,11 @@ public class GamePanel extends JPanel {
 		for (BossInfo b : s.bosses) {
 			drawBoss(g, b, camX, camY, s);
 		}
+		for (WeaponInfo w : s.weapons) {
+			if (isBreath(w)) {
+				drawWeapon(g, w, camX, camY, s);
+			}
+		}
 
 		// 내 캐릭터가 위에 보이도록 상대를 먼저 그린다
 		for (PlayerInfo p : s.players) {
@@ -846,7 +852,7 @@ public class GamePanel extends JPanel {
 		}
 		drawLabels(g, s, camX, camY); // 이름표는 두 몸통을 다 그린 뒤에 (서로 가리지 않게)
 		for (WeaponInfo w : s.weapons) {
-			if (w.type != Protocol.WEAPON_AREA) {
+			if (w.type != Protocol.WEAPON_AREA && !isBreath(w)) {
 				drawWeapon(g, w, camX, camY, s);
 			}
 		}
@@ -957,11 +963,16 @@ public class GamePanel extends JPanel {
 		String label = p.id == myId ? "내 무덤" : "P" + p.id + (p.down ? " · 부활 필요" : "");
 		g.setFont(UiFont.of(Font.BOLD, 12));
 		FontMetrics fm = g.getFontMetrics();
-		int lx = (int) (ax - Math.cos(angle) * 34) - fm.stringWidth(label) / 2; // 화살표보다 화면 안쪽에
-		int ly = (int) (ay - Math.sin(angle) * 26) + 4;
-		lx = Math.max(4, Math.min(getWidth() - fm.stringWidth(label) - 4, lx));
+		int tw = fm.stringWidth(label), boxW = tw + 10, boxH = fm.getHeight() + 2;
+		// 글자 상자를 화살표보다 화면 안쪽에 둔다. 상자가 길어질수록 그 방향으로 더 떨어뜨려
+		// 화살표(중심에서 약 20px)와 겹치지 않게 한다
+		double ux = -Math.cos(angle), uy = -Math.sin(angle);
+		double d = 22 + Math.abs(ux) * boxW / 2.0 + Math.abs(uy) * boxH / 2.0;
+		int boxX = (int) (ax + ux * d - boxW / 2.0), boxY = (int) (ay + uy * d - boxH / 2.0);
+		boxX = Math.max(4, Math.min(getWidth() - boxW - 4, boxX));
+		int lx = boxX + 5, ly = boxY + 2 + fm.getAscent();
 		g.setColor(new Color(0, 0, 0, 140));
-		g.fillRoundRect(lx - 5, ly - fm.getAscent() - 2, fm.stringWidth(label) + 10, fm.getHeight() + 2, 8, 8);
+		g.fillRoundRect(boxX, boxY, boxW, boxH, 8, 8);
 		g.setColor(p.down && p.id != myId ? new Color(255, 150, 150) : Color.WHITE);
 		g.drawString(label, lx, ly);
 	}
@@ -1298,6 +1309,10 @@ public class GamePanel extends JPanel {
 			}
 		}
 		return near != null && near.x < x;
+	}
+
+	private static boolean isBreath(WeaponInfo w) { // 파이어·아이스 부채꼴
+		return w.type == Protocol.WEAPON_FLAME || w.type == Protocol.WEAPON_FREEZE;
 	}
 
 	private void drawWeapon(Graphics2D g, WeaponInfo w, int camX, int camY, GameState s) {
